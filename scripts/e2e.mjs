@@ -18,7 +18,7 @@ await page.setInputFiles('#fit-in', `${S}/Zepp20261128114129.fit`);
 
 await page.waitForSelector('text=Zepp20261128114129.fit');
 const vids = readdirSync(S).filter((f) => !f.endsWith('.fit')).map((f) => `${S}/${f}`);
-await page.setInputFiles('#vid-in', vids);
+await page.setInputFiles('#vid-any', vids);
 await page.waitForTimeout(500);
 await shot('1-arquivos');
 await page.getByRole('button', { name: 'Ver diagnóstico' }).click();

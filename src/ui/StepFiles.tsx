@@ -18,17 +18,26 @@ interface Props extends StepCtx {
   canNext: boolean;
 }
 
-function Drop({ id, accept, multiple, title, hint, onFiles }: { id: string; accept: string; multiple?: boolean; title: string; hint: string; onFiles: (f: File[]) => void }) {
+// No Android, extensões desconhecidas do sistema (.fit, .insv) no atributo accept deixam os arquivos
+// indisponíveis no seletor. Por isso o FIT não usa filtro e os vídeos têm dois caminhos.
+interface PickOption { id: string; label: string; accept?: string; primary?: boolean }
+
+function Drop({ options, multiple, title, hint, onFiles }: { options: PickOption[]; multiple?: boolean; title: string; hint: string; onFiles: (f: File[]) => void }) {
   const [over, setOver] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
+  const refs = useRef<Record<string, HTMLInputElement | null>>({});
   return (
     <div className={`drop ${over ? 'over' : ''}`}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); onFiles([...e.dataTransfer.files]); }}>
-      <input ref={input} id={id} type="file" accept={accept} multiple={multiple} onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      {options.map((o) => (
+        <input key={o.id} ref={(el) => { refs.current[o.id] = el; }} id={o.id} type="file" accept={o.accept} multiple={multiple} tabIndex={-1} aria-hidden="true"
+          onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      ))}
       <strong>{title}</strong>
       <span className="small muted">{hint}</span>
-      <label htmlFor={id} className="btn" style={{ marginTop: 4 }} tabIndex={-1}>Selecionar arquivos</label>
+      <div className="row" style={{ justifyContent: 'center', marginTop: 4 }}>
+        {options.map((o) => <button key={o.id} type="button" className={`btn ${o.primary ? '' : 'small ghost'}`} onClick={() => refs.current[o.id]?.click()}>{o.label}</button>)}
+      </div>
     </div>
   );
 }
@@ -86,7 +95,7 @@ export function StepFiles(props: Props) {
       <div className="grid-2">
         <section className="stack" aria-labelledby="fit-h">
           <div className="row between"><h3 id="fit-h"><span className="kind activity">Atividade FIT</span></h3></div>
-          {!act && !p.fitLoading && <Drop id="fit-in" accept=".fit,.FIT" title="Arraste o arquivo .fit da atividade" hint="Um treino de corrida, caminhada ou ciclismo, com uma sessão. Até 10 MiB." onFiles={(f) => f[0] && props.onFit(f[0])} />}
+          {!act && !p.fitLoading && <Drop options={[{ id: 'fit-in', label: 'Selecionar arquivo', primary: true }]} title="Arraste o arquivo .fit da atividade" hint="Um treino de corrida, caminhada ou ciclismo, com uma sessão. Até 10 MiB." onFiles={(f) => f[0] && props.onFit(f[0])} />}
           {p.fitLoading && <Notice tone="info" title="Lendo a atividade…">Conferindo estrutura, sessão e registros.</Notice>}
           {p.fitError && <Notice tone="error" title="Não foi possível usar este arquivo.">{p.fitError.message}{p.fitError.detail && <div className="xs muted">Detalhe: {p.fitError.detail}</div>}</Notice>}
           {act && (
@@ -98,7 +107,7 @@ export function StepFiles(props: Props) {
               </span>
               <div className="row" style={{ marginTop: 8 }}>
                 <label htmlFor="fit-swap" className="btn small">Trocar FIT</label>
-                <input id="fit-swap" className="sr-only" type="file" accept=".fit,.FIT" onChange={(e) => { const f = e.target.files?.[0]; if (f) props.onFit(f); e.target.value = ''; }} />
+                <input id="fit-swap" className="sr-only" type="file" onChange={(e) => { const f = e.target.files?.[0]; if (f) props.onFit(f); e.target.value = ''; }} />
               </div>
             </div>
           )}
@@ -111,7 +120,7 @@ export function StepFiles(props: Props) {
 
         <section className="stack" aria-labelledby="vid-h">
           <h3 id="vid-h"><span className="kind video">Clipes de vídeo</span></h3>
-          <Drop id="vid-in" accept=".mp4,.MP4,.mov,.MOV,.insv,.INSV,.lrv,.LRV,.lrf,.LRF,video/*" multiple title="Arraste os vídeos originais"
+          <Drop options={[{ id: 'vid-in', label: 'Escolher vídeos', accept: 'video/*', primary: true }, { id: 'vid-any', label: 'Outros arquivos (INSV, LRV, LRF)' }]} multiple title="Arraste os vídeos originais"
             hint={`MP4 (DJI, Insta360 plano) ou INSV (Insta360 360°). Até ${MAX_CLIPS} gravações. O app lê só os metadados.`} onFiles={props.onVideos} />
           <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => setShowManual((v) => !v)} aria-expanded={showManual}>
             {showManual ? 'Fechar cadastro manual' : '+ Cadastrar clipe sem o arquivo'}

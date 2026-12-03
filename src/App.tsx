@@ -132,7 +132,7 @@ export default function App() {
   }, [updateClip]);
 
   const addVideos = useCallback((files: File[]) => {
-    const accepted = files.filter((f) => VIDEO_EXTS.includes((f.name.split('.').pop() ?? '').toLowerCase()));
+    const accepted = files.filter((f) => VIDEO_EXTS.includes((f.name.split('.').pop() ?? '').toLowerCase()) || f.type.startsWith('video/'));
     const rejected = files.length - accepted.length;
     const existingFiles = p.clips.flatMap((c) => (c.mode === 'file' && c.file ? [{ file: c.file, clip: c }] : []));
     const allFiles = [...existingFiles.map((e) => e.file)];
