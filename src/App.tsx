@@ -70,7 +70,7 @@ export function candidateInstant(c: TimeCandidate, tz: string): number {
 }
 
 export default function App() {
-  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('pt-theme') as Theme) || 'system');
+  const [theme, setTheme] = useState<Theme>(() => { try { return (localStorage.getItem('pt-theme') as Theme) || 'system'; } catch { return 'system'; } });
   const [step, setStep] = useState(0);
   const [p, setP] = useState<Project>(emptyProject);
   const [processing, setProcessing] = useState<{ done: number; total: number } | null>(null);
@@ -84,7 +84,7 @@ export default function App() {
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     };
     apply();
-    localStorage.setItem('pt-theme', theme);
+    try { localStorage.setItem('pt-theme', theme); } catch { /* armazenamento indisponível */ }
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);

@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import type { ReactNode } from 'react';
 import { STATUS_LABEL, STATUS_TONE, type ClipStatus } from './model';
 
@@ -59,9 +60,44 @@ export function Axis({ ticks }: { ticks: { pos: number; label: string }[] }) {
   );
 }
 
-export function downloadBlob(blob: Blob, name: string) {
+
+interface ClaudeDownloads { save(r: { filename: string; data: Blob }): Promise<{ status: string }> }
+type ClaudeHost = { use(name: string): Promise<unknown> };
+
+/** Página aberta como Artifact do Claude: downloads passam pela capacidade "downloads". */
+function claudeHost(): ClaudeHost | null {
+  const c = (window as unknown as { claude?: ClaudeHost }).claude;
+  return c && typeof c.use === 'function' ? c : null;
+}
+export const inClaudeArtifact = () => claudeHost() !== null;
+
+/** Extensões aceitas pelo Artifact; .fit não está na lista e vai dentro de um .zip. */
+const ARTIFACT_EXTS = ['txt', 'json', 'zip', 'csv', 'md'];
+
+/** Salva um arquivo. Retorna uma mensagem quando algo impede ou muda o download. */
+export async function downloadBlob(blob: Blob, name: string): Promise<string | null> {
+  const host = claudeHost();
+  if (host) {
+    let data = blob, filename = name;
+    const ext = (name.split('.').pop() ?? '').toLowerCase();
+    if (!ARTIFACT_EXTS.includes(ext)) {
+      const z = new JSZip(); z.file(name, blob);
+      data = await z.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+      filename = name.replace(/\.[^.]+$/, '') + '.zip';
+    }
+    const dl = (await host.use('downloads')) as ClaudeDownloads | null;
+    if (!dl) return 'Este ambiente não permite salvar arquivos. Abra o PaceTake num navegador.';
+    try { await dl.save({ filename, data }); return filename !== name ? `Salvo como ${filename}: extraia o ZIP para usar o arquivo .fit.` : null; }
+    catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === 'declined') return null;
+      if (code === 'host_unavailable') return 'Este app não consegue salvar arquivos. Abra o PaceTake num navegador ou no computador.';
+      return 'Não foi possível salvar o arquivo aqui.';
+    }
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return null;
 }

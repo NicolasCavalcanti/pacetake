@@ -21,6 +21,8 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
   const generated = eligible.filter((c) => fresh(c) && c.result!.ok);
   const pendingGen = eligible.filter((c) => !fresh(c));
   const [copied, setCopied] = useState<string | null>(null);
+  const [dlMsg, setDlMsg] = useState<string | null>(null);
+  const save = async (b: Blob, n: string) => setDlMsg(await downloadBlob(b, n));
 
   const reportClips = (): ReportClip[] => p.clips.map((c) => ({
     name: c.name, files: c.files.map((f) => f.name), startMs: c.confirmed?.startMs ?? 0, durationS: c.durationS ?? 0,
@@ -58,7 +60,7 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
     z.file('relatorio_pacetake.txt', reportText());
     z.file('manifesto_pacetake.json', JSON.stringify(manifest(), null, 2));
     const blob = await z.generateAsync({ type: 'blob', compression: 'DEFLATE' });
-    downloadBlob(blob, `${act.fileName.replace(/\.fit$/i, '')}_pacetake_${dest.fileSuffix}.zip`);
+    await save(blob, `${act.fileName.replace(/\.fit$/i, '')}_pacetake_${dest.fileSuffix}.zip`);
   };
 
   const feedbackText = (c: Clip) => `PaceTake ${APP_VERSION} · ${dest.label} · ${c.feedback?.worked ? 'funcionou' : 'não funcionou'}${c.feedback?.reason ? ' · ' + c.feedback.reason : ''}${c.feedback?.appVersion ? ' · versão ' + c.feedback.appVersion : ''}${c.feedback?.os ? ' · ' + c.feedback.os : ''}`;
@@ -102,9 +104,10 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
             {generated.length > 0 && (
               <div className="row">
                 <button className={`btn ${pendingGen.length ? '' : 'primary'}`} disabled={!!props.processing} onClick={zip}>Baixar tudo (ZIP)</button>
-                <button className="btn ghost small" onClick={() => downloadBlob(new Blob([reportText()], { type: 'text/plain;charset=utf-8' }), 'relatorio_pacetake.txt')}>Relatório</button>
+                <button className="btn ghost small" onClick={() => save(new Blob([reportText()], { type: 'text/plain;charset=utf-8' }), 'relatorio_pacetake.txt')}>Relatório</button>
               </div>
             )}
+            {dlMsg && <Notice tone="info" title={dlMsg} />}
             <p className="xs muted">O ZIP precisa ser extraído antes de importar. Os originais não são alterados.</p>
           </div>
           <div className="card stack-sm">
@@ -148,7 +151,7 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
                   {r && !r.ok && <Notice tone="error" title="Erro de exportação">{r.blockedReason} {r.checks.filter((k) => !k.ok).map((k) => k.label).join(', ')}</Notice>}
                 </div>
                 <div>
-                  {r?.ok && <button className="btn" onClick={() => downloadBlob(new Blob([r.bytes! as BlobPart], { type: 'application/octet-stream' }), r.fileName!)}>Baixar FIT</button>}
+                  {r?.ok && <button className="btn" onClick={() => save(new Blob([r.bytes! as BlobPart], { type: 'application/octet-stream' }), r.fileName!)}>Baixar FIT</button>}
                 </div>
               </div>
             );
