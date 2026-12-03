@@ -17,5 +17,7 @@ it('gera amostras', () => {
   const utc = (h: number, m: number, s: number) => Date.UTC(2026, 10, 28, h + 3, m, s);
   writeFileSync(`${dir}/VID_20261128_123000_00_003.insv`, makeMp4({ creationUtcMs: utc(12, 30, 0), durationS: 300, codec: 'hvc1', mdatBytes: 4096 }));
   writeFileSync(`${dir}/VID_20261128_123000_10_003.insv`, makeMp4({ creationUtcMs: utc(12, 30, 0), durationS: 300, codec: 'hvc1', mdatBytes: 4096 }));
+  // Arquivo sem metadados legíveis: o app pede data, horário e fuso
+  writeFileSync(`${dir}/clipe_celular.mp4`, new Uint8Array(2048));
   writeFileSync(`${dir}/LRV_20261128_123000_01_003.lrv`, makeMp4({ creationUtcMs: utc(12, 30, 0), durationS: 300, codec: 'avc1', mdatBytes: 1024 }));
 });

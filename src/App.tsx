@@ -3,9 +3,10 @@ import type { Activity, DestinationId, FitAnalysisError } from './core/types';
 import { computeCoverage, type Coverage, type DeriveResult } from './core/engine';
 import { readMp4Meta } from './core/mp4';
 import { groupFiles, parseCameraName, VIDEO_EXTS } from './core/naming';
-import { browserTimeZone, naiveWallClock, wallClockToInstant } from './core/time';
+import { browserTimeZone, wallClockToInstant } from './core/time';
+import { resolveStart, type StartResolution } from './core/startTime';
 import { Logo } from './ui/common';
-import { clipStatus, newId, type Clip, type ClipStatus, type TimeCandidate } from './ui/model';
+import { clipStatus, isTimed, newId, type Clip, type ClipStatus } from './ui/model';
 import { useFitWorker } from './ui/useFitWorker';
 import { StepFiles } from './ui/StepFiles';
 import { StepDiagnosis } from './ui/StepDiagnosis';
@@ -22,7 +23,7 @@ export interface Project {
   fitLoading: boolean;
   clips: Clip[];
   timeZone: string;
-  timeZoneConfirmed: boolean;
+  focusClipId: string | null;
   globalDelta: number;
   footageOk: boolean | null;
   companions: File[];
@@ -30,67 +31,45 @@ export interface Project {
 
 const emptyProject = (): Project => ({
   destination: null, activity: null, fitError: null, fitLoading: false, clips: [],
-  timeZone: browserTimeZone(), timeZoneConfirmed: false, globalDelta: 0, footageOk: null, companions: [],
+  timeZone: browserTimeZone(), focusClipId: null, globalDelta: 0, footageOk: null, companions: [],
 });
 
 export const effectiveDelta = (p: Project, c: Clip) => c.deltaOverride ?? p.globalDelta;
 
 export function resultKey(p: Project, c: Clip): string | null {
-  if (!p.activity || !p.destination || !c.confirmed || !c.durationS) return null;
+  if (!p.activity || !p.destination || !c.confirmed || !c.durationS || c.editing) return null;
   return [p.activity.sha256, p.destination, c.confirmed.startMs, c.durationS, effectiveDelta(p, c), c.confirmed.timeZone, c.allowPartial].join('|');
 }
 
 export function coverageOf(p: Project, c: Clip): Coverage | null {
-  if (!p.activity || !c.confirmed || !c.durationS) return null;
-  return computeCoverage(p.activity, { startMs: c.confirmed.startMs, durationS: c.durationS, deltaS: effectiveDelta(p, c) });
+  if (!p.activity || !isTimed(c)) return null;
+  return computeCoverage(p.activity, { startMs: c.confirmed!.startMs, durationS: c.durationS!, deltaS: effectiveDelta(p, c) });
 }
 
 const REEXPORT_HINT = /(lavf|ffmpeg|handbrake|capcut|premiere|davinci|imovie|final cut|vn video|inshot|adobe)/i;
 
-function buildCandidates(clip: Clip): TimeCandidate[] {
-  const out: TimeCandidate[] = [];
-  const meta = clip.meta;
-  if (meta?.creationNaiveMs) {
-    const w = naiveWallClock(meta.creationNaiveMs);
-    const raw = `${w.y}-${String(w.mo).padStart(2, '0')}-${String(w.d).padStart(2, '0')} ${String(w.h).padStart(2, '0')}:${String(w.mi).padStart(2, '0')}:${String(w.s).padStart(2, '0')}`;
-    out.push({ kind: 'meta-local', label: 'Metadado do vídeo como horário local', hint: 'Comum em câmeras de ação, que gravam o horário do relógio da câmera.', raw: `${raw} (creation_time)`, wall: w });
-    out.push({ kind: 'meta-utc', label: 'Metadado do vídeo em UTC', hint: 'Padrão do formato MP4, usado quando a câmera grava em UTC.', raw: `${raw} UTC (creation_time)`, instant: meta.creationNaiveMs });
+/** Aplica uma resolução de início ao clipe: automática quando inequívoca; senão fica pendente com o que foi lido. */
+function applyResolution(c: Clip, r: StartResolution): Clip {
+  if (r.kind === 'resolved') {
+    return { ...c, extractedRaw: r.raw, pending: null,
+      confirmed: { startMs: r.instant, timeZone: r.timeZone, source: r.source, raw: r.raw, fields: { date: 'auto', time: 'auto', tz: 'auto' } } };
   }
-  const parsed = parseCameraName(clip.name);
-  if (parsed.wall) {
-    const w = parsed.wall;
-    out.push({ kind: 'filename', label: 'Horário no nome do arquivo', hint: 'Sugestão a partir do nome; confirme se corresponde ao início da gravação.', raw: clip.name, wall: w });
-  }
-  return out;
+  return { ...c, extractedRaw: r.raw, confirmed: null,
+    pending: { date: r.date, time: r.time, needs: r.needs, reason: r.reason, review: r.review, source: r.source, raw: r.raw } };
 }
 
-/** Sugestão: primeiro candidato cujo horário cai dentro da atividade; senão o primeiro. -1 sem candidatos. */
-export function suggestedCandidate(p: Project, c: Clip): number {
-  if (!c.candidates.length) return -1;
-  if (!p.activity || !c.durationS) return 0;
-  const act = p.activity;
-  const idx = c.candidates.findIndex((cand) => {
-    const start = candidateInstant(cand, p.timeZone) - (c.deltaOverride ?? p.globalDelta) * 1000;
-    return start + c.durationS! * 1000 > act.periodStart && start < act.periodEnd;
-  });
-  return idx >= 0 ? idx : 0;
-}
-
-/** Confirma, a pedido explícito da pessoa, a sugestão de cada clipe ainda sem horário. */
-export function confirmSuggestions(p: Project): Project {
+/** Completa o fuso dos clipes que só aguardam essa informação (CA27). */
+export function applyZoneToPending(p: Project, tz: string): Project {
   return { ...p, clips: p.clips.map((c) => {
-    if (c.confirmed || !c.durationS) return c;
-    const i = suggestedCandidate(p, c);
-    if (i < 0) return c;
-    const cand = c.candidates[i];
-    return { ...c, confirmed: { startMs: Math.floor(candidateInstant(cand, p.timeZone) / 1000) * 1000, timeZone: p.timeZone, source: cand.label, raw: cand.raw }, result: undefined, resultKey: undefined };
+    const q = c.pending;
+    if (c.confirmed || !q || q.review || !q.date || !q.time || q.needs.some((n) => n !== 'tz')) return c;
+    const startMs = wallClockToInstant({ ...q.date, ...q.time }, tz);
+    return { ...c, pending: null, result: undefined, resultKey: undefined,
+      confirmed: { startMs, timeZone: tz, source: q.source, raw: q.raw, fields: { date: 'auto', time: 'auto', tz: 'manual' } } };
   }) };
 }
 
-export function candidateInstant(c: TimeCandidate, tz: string): number {
-  if (c.instant !== undefined) return c.instant;
-  return wallClockToInstant(c.wall!, tz);
-}
+export const needsOnlyZone = (c: Clip) => !c.confirmed && !!c.pending && !c.pending.review && !!c.pending.date && !!c.pending.time && c.pending.needs.every((n) => n === 'tz');
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() => { try { return (localStorage.getItem('pt-theme') as Theme) || 'system'; } catch { return 'system'; } });
@@ -142,9 +121,13 @@ export default function App() {
     if (!clip.file) return;
     const meta = await readMp4Meta(clip.file);
     updateClip(clip.id, (c) => {
-      const next: Clip = { ...c, meta, metaStatus: meta.ok ? 'ok' : 'failed' };
-      next.candidates = buildCandidates(next);
-      if (meta.ok && meta.durationS && c.durationSource !== 'manual') { next.durationS = meta.durationS; next.durationSource = 'contêiner'; }
+      let next: Clip = { ...c, meta, metaStatus: meta.ok ? 'ok' : 'failed' };
+      if (meta.ok && meta.durationS && c.durationSource !== 'manual') { next.durationS = meta.durationS; next.durationSource = 'metadados'; }
+      // nova leitura não sobrescreve um horário escolhido pela pessoa (CA31)
+      const manualChoice = c.confirmed && (c.confirmed.fields.date === 'manual' || c.confirmed.fields.time === 'manual' || c.confirmed.fields.tz === 'manual');
+      if (!manualChoice) next = applyResolution(next, resolveStart(meta.ok || meta.creationNaiveMs ? meta : undefined, parseCameraName(c.name).wall));
+      if (!next.durationS && next.pending && !next.pending.needs.includes('duration')) next.pending = { ...next.pending, needs: [...next.pending.needs, 'duration'] };
+      if (!next.durationS && next.confirmed && !next.pending) next.pending = { needs: ['duration'], reason: 'Não foi possível ler a duração deste vídeo.', review: false, source: next.confirmed.source };
       const signals: string[] = [];
       if (meta.encoder && REEXPORT_HINT.test(meta.encoder)) signals.push(`O vídeo indica reexportação por "${meta.encoder}". Use a filmagem original da câmera.`);
       if (meta.fps && meta.fps >= 100) signals.push(`Gravação a ${Math.round(meta.fps)} qps. Se for câmera lenta, o fluxo não é suportado.`);
@@ -176,7 +159,7 @@ export default function App() {
       if (prev && prev.file === primary) return { ...prev, files };
       const clip: Clip = {
         id: g.key, name: primary.name, mode: 'file', brand: g.primary.parsed.brand, ext: g.primary.parsed.ext, file: primary, files,
-        metaStatus: 'reading', candidates: [], confirmed: null, durationNeedsCheck: g.primary.parsed.ext === 'insv', durationChecked: false,
+        metaStatus: 'reading', confirmed: null, pending: null, editing: false,
         deltaOverride: null, allowPartial: false, signals: [],
       };
       toRead.push(clip);
@@ -195,9 +178,9 @@ export default function App() {
   const addManual = useCallback((name: string, startMs: number, tz: string, durationS: number, raw: string) => {
     if (p.clips.length >= MAX_CLIPS) { setNotice(`Nesta versão, um projeto aceita até ${MAX_CLIPS} clipes.`); return; }
     const clip: Clip = {
-      id: newId(), name, mode: 'manual', brand: 'other', ext: '', files: [], metaStatus: 'none', candidates: [],
-      confirmed: { startMs, timeZone: tz, source: 'Informado manualmente', raw }, durationS, durationSource: 'manual',
-      durationNeedsCheck: false, durationChecked: true, deltaOverride: null, allowPartial: false, signals: [],
+      id: newId(), name, mode: 'manual', brand: 'other', ext: '', files: [], metaStatus: 'none', pending: null, editing: false,
+      confirmed: { startMs, timeZone: tz, source: 'Informado manualmente', raw, fields: { date: 'manual', time: 'manual', tz: 'manual' } }, durationS, durationSource: 'manual',
+      deltaOverride: null, allowPartial: false, signals: [],
     };
     setP((prev) => ({ ...prev, clips: [...prev.clips, clip] }));
   }, [p.clips.length]);
@@ -259,11 +242,11 @@ export default function App() {
   }, [p.clips]);
 
   // --- Navegação ---------------------------------------------------------------------------
-  const timedClips = p.clips.filter((c) => c.confirmed && c.durationS && (!c.durationNeedsCheck || c.durationChecked));
+  const timedClips = p.clips.filter(isTimed);
   const canStep = [
     true,
     !!p.destination && !!p.activity && p.clips.length > 0,
-    !!p.destination && !!p.activity && timedClips.length > 0 && p.footageOk === true && p.timeZoneConfirmed,
+    !!p.destination && !!p.activity && timedClips.length > 0 && p.footageOk === true,
     !!p.activity && timedClips.some((c) => { const s = statuses.get(c.id); return s === 'pronto' || s === 'gerado'; }),
   ];
   const maxStep = canStep.lastIndexOf(true) >= 0 ? canStep.reduce((acc, ok, i) => (ok && acc === i - 1 ? i : acc), 0) : 0;

@@ -6,7 +6,7 @@ import { buildReport, type ReportClip } from '../core/report';
 import { INDICATOR_LABEL } from '../core/types';
 import { fmtDelta, fmtDur, fmtInstant } from '../core/time';
 import { Notice, Pill, StatusPill, downloadBlob } from './common';
-import type { Clip } from './model';
+import { isTimed, originLabel, type Clip } from './model';
 
 const REASONS = ['Dados fora do tempo', 'Arquivo não aceito', 'Indicadores faltando', 'Não encontrei o arquivo no celular', 'Outro'];
 
@@ -14,7 +14,7 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
   const { p, update, updateClip, statuses } = props;
   const act = p.activity!;
   const dest = destinationById(p.destination!);
-  const timed = p.clips.filter((c) => c.confirmed && c.durationS).sort((a, b) => a.confirmed!.startMs - b.confirmed!.startMs);
+  const timed = p.clips.filter(isTimed).sort((a, b) => a.confirmed!.startMs - b.confirmed!.startMs);
   const eligible = timed.filter((c) => { const s = statuses.get(c.id); return s === 'pronto' || s === 'gerado'; });
   const excluded = p.clips.filter((c) => !eligible.includes(c));
   const fresh = (c: Clip) => !!c.result && c.resultKey === resultKey(p, c);
@@ -26,7 +26,7 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
 
   const reportClips = (): ReportClip[] => p.clips.map((c) => ({
     name: c.name, files: c.files.map((f) => f.name), startMs: c.confirmed?.startMs ?? 0, durationS: c.durationS ?? 0,
-    timeSource: c.confirmed?.source ?? '—', rawTime: c.confirmed?.raw, timeZone: c.confirmed?.timeZone ?? p.timeZone,
+    timeSource: c.confirmed ? `${originLabel(c.confirmed)} (${c.confirmed.source})` : '—', rawTime: c.confirmed?.raw, timeZone: c.confirmed?.timeZone ?? p.timeZone,
     deltaS: effectiveDelta(p, c), deltaSource: c.deltaOverride !== null ? 'exceção do clipe' : 'global',
     result: fresh(c) ? c.result : undefined,
     excludedReason: eligible.includes(c) ? undefined : excludeReason(c),
@@ -34,8 +34,10 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
 
   function excludeReason(c: Clip): string {
     const s = statuses.get(c.id);
-    if (s === 'precisa-horario') return 'Horário ou duração não confirmados.';
-    if (s === 'precisa-confirmacao') return 'Início e duração do INSV não conferidos no editor Insta360.';
+    if (s === 'aguardando-horario' || s === 'lendo') return 'Aguardando horário de início.';
+    if (s === 'precisa-revisao') return 'Horário precisa de revisão.';
+    if (s === 'aguardando-duracao') return 'Aguardando duração.';
+    if (s === 'editando') return 'Edição de horário pendente.';
     if (s === 'sem-correspondencia') return 'Fora do período registrado da atividade.';
     if (s === 'cobertura-parcial') return 'Cobertura parcial sem autorização para gerar com os dados disponíveis.';
     return 'Não elegível.';

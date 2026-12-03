@@ -3,10 +3,9 @@ import type { StepCtx } from '../App';
 import { MAX_CLIPS } from '../App';
 import { DESTINATIONS } from '../core/destinations';
 import { SPORT_LABEL } from '../core/fit';
-import { fmtDur, fmtInstant, listTimeZones, parseDur, parseInputWall, wallClockToInstant } from '../core/time';
+import { fmtDur, fmtInstant, fmtOffset, tzOffsetMinutes, listTimeZones, parseDur, parseInputWall, wallClockToInstant } from '../core/time';
 import { Notice, Pill, StatusPill } from './common';
 import { destinationMismatch } from './model';
-import { candidateInstant, suggestedCandidate } from '../App';
 
 interface Props extends StepCtx {
   onFit: (f: File) => void;
@@ -157,10 +156,8 @@ export function StepFiles(props: Props) {
                 {c.files.length > 1 && (
                   <span className="xs muted">Mesma gravação: {c.files.slice(1).map((f) => `${f.name} (${f.roleLabel.toLowerCase()})`).join(', ')}</span>
                 )}
-                {!c.confirmed && suggestedCandidate(p, c) >= 0 && (
-                  <span className="xs muted num">Início lido: {fmtInstant(candidateInstant(c.candidates[suggestedCandidate(p, c)], p.timeZone), p.timeZone, true)} · confirme no diagnóstico</span>
-                )}
-                {c.metaStatus === 'failed' && <span className="xs" style={{ color: 'var(--warn)' }}>Metadados não lidos{c.meta?.error ? ` (${c.meta.error})` : ''}. Informe início e duração no diagnóstico.</span>}
+                {c.confirmed && <span className="xs muted num">{c.confirmed.fields.date === 'auto' && c.confirmed.fields.time === 'auto' && c.confirmed.fields.tz === 'auto' ? 'Horário detectado nos metadados' : 'Início'}: {fmtInstant(c.confirmed.startMs, c.confirmed.timeZone, true)} ({fmtOffset(tzOffsetMinutes(c.confirmed.timeZone, c.confirmed.startMs))})</span>}
+                {!c.confirmed && c.pending && <span className="xs" style={{ color: 'var(--warn)' }}>{c.pending.date && c.pending.time ? `Lido ${String(c.pending.date.d).padStart(2, '0')}/${String(c.pending.date.mo).padStart(2, '0')}/${c.pending.date.y} ${[c.pending.time.h, c.pending.time.mi, c.pending.time.s].map((n) => String(n).padStart(2, '0')).join(':')}; ` : ''}{c.pending.needs.includes('date') ? 'informe data e horário no diagnóstico' : 'falta o fuso, informe no diagnóstico'}.{c.metaStatus === 'failed' && c.meta?.error ? ` (${c.meta.error})` : ''}</span>}
                 <div><StatusPill status={statuses.get(c.id)!} /></div>
                 {destinationMismatch(c, p.destination) && <span className="xs" style={{ color: 'var(--warn)' }}>{destinationMismatch(c, p.destination)}</span>}
               </div>

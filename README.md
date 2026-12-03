@@ -9,8 +9,8 @@ Todo o processamento acontece no navegador: nenhum arquivo, rota ou horário é 
 ## Fluxo
 
 1. **Arquivos** — destino, FIT da atividade, vídeos (MP4, MOV, INSV; LRV/LRF são agrupados) ou cadastro manual.
-2. **Diagnóstico** — período, pausas, intervalos sem amostras, indicadores; fuso; confirmação de vídeo original;
-   confirmação do início (metadado UTC, metadado como horário local, nome do arquivo ou manual) e da duração.
+2. **Diagnóstico** — período, pausas, intervalos sem amostras, indicadores; confirmação de vídeo original;
+   início do vídeo lido automaticamente dos metadados (RF05 v1.2), pedindo só data, hora HH:MM:SS, fuso ou duração que faltarem, com "Editar horário".
 3. **Sincronização** — linha do tempo, ajuste global Δ, exceção por clipe, conferência de um acontecimento
    (prévia de vídeo opcional), cobertura e consentimento para arquivo parcial.
 4. **Resultado** — geração em Web Worker com cancelamento, validação interna, FIT individual, ZIP com relatório

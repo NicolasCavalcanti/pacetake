@@ -1,26 +1,29 @@
 import type { Mp4Meta } from '../core/mp4';
 import type { DeriveResult, Coverage } from '../core/engine';
 import type { Brand, FileRole } from '../core/naming';
-import type { WallClock } from '../core/time';
+import type { StartField, WallDate, WallTime } from '../core/startTime';
+import type { DestinationId } from '../core/types';
 
 export interface ClipFile { name: string; size: number; role: FileRole; roleLabel: string }
 
-export type CandidateKind = 'meta-utc' | 'meta-local' | 'filename' ;
+export type FieldOrigin = 'auto' | 'manual';
 
-export interface TimeCandidate {
-  kind: CandidateKind;
-  label: string;
-  hint: string;
-  raw: string;
-  /** instante UTC já resolvido (meta-utc) */
-  instant?: number;
-  /** horário de parede, resolvido com o fuso escolhido (meta-local, filename) */
-  wall?: WallClock;
-}
-
+/** Início aplicado (C). Fica separado do ajuste entre relógios (Δ). */
 export interface ConfirmedTime {
   startMs: number;
   timeZone: string;
+  source: string;
+  raw?: string;
+  fields: { date: FieldOrigin; time: FieldOrigin; tz: FieldOrigin };
+}
+
+/** O que falta para resolver o início, preservando o que já foi lido. */
+export interface PendingTime {
+  date?: WallDate;
+  time?: WallTime;
+  needs: StartField[];
+  reason: string;
+  review: boolean;
   source: string;
   raw?: string;
 }
@@ -37,13 +40,13 @@ export interface Clip {
   files: ClipFile[];
   metaStatus: 'reading' | 'ok' | 'failed' | 'none';
   meta?: Mp4Meta;
-  candidates: TimeCandidate[];
+  /** valor extraído dos metadados, preservado mesmo após edição manual */
+  extractedRaw?: string;
   confirmed: ConfirmedTime | null;
+  pending: PendingTime | null;
+  editing: boolean;
   durationS?: number;
-  durationSource?: 'contêiner' | 'manual';
-  /** INSV: metadado ainda não validado; exige conferência no editor Insta360 */
-  durationNeedsCheck: boolean;
-  durationChecked: boolean;
+  durationSource?: 'metadados' | 'manual';
   deltaOverride: number | null;
   allowPartial: boolean;
   result?: DeriveResult;
@@ -53,13 +56,15 @@ export interface Clip {
 }
 
 export type ClipStatus =
-  | 'confirmar-horario' | 'precisa-horario' | 'precisa-confirmacao' | 'sem-correspondencia' | 'cobertura-parcial'
-  | 'pronto' | 'processando' | 'gerado' | 'erro-exportacao';
+  | 'lendo' | 'aguardando-horario' | 'precisa-revisao' | 'aguardando-duracao' | 'editando'
+  | 'sem-correspondencia' | 'cobertura-parcial' | 'pronto' | 'processando' | 'gerado' | 'erro-exportacao';
 
 export const STATUS_LABEL: Record<ClipStatus, string> = {
-  'confirmar-horario': 'Horário a confirmar',
-  'precisa-horario': 'Precisa de horário',
-  'precisa-confirmacao': 'Precisa de confirmação',
+  lendo: 'Lendo metadados',
+  'aguardando-horario': 'Aguardando horário',
+  'precisa-revisao': 'Precisa de revisão',
+  'aguardando-duracao': 'Aguardando duração',
+  editando: 'Edição pendente',
   'sem-correspondencia': 'Sem correspondência',
   'cobertura-parcial': 'Cobertura parcial',
   pronto: 'Pronto para gerar',
@@ -69,17 +74,20 @@ export const STATUS_LABEL: Record<ClipStatus, string> = {
 };
 
 export const STATUS_TONE: Record<ClipStatus, 'warn' | 'error' | 'info' | 'success'> = {
-  'confirmar-horario': 'warn', 'precisa-horario': 'warn', 'precisa-confirmacao': 'warn', 'sem-correspondencia': 'error', 'cobertura-parcial': 'warn',
-  pronto: 'info', processando: 'info', gerado: 'success', 'erro-exportacao': 'error',
+  lendo: 'info', 'aguardando-horario': 'warn', 'precisa-revisao': 'warn', 'aguardando-duracao': 'warn', editando: 'warn',
+  'sem-correspondencia': 'error', 'cobertura-parcial': 'warn', pronto: 'info', processando: 'info', gerado: 'success', 'erro-exportacao': 'error',
 };
+
+export const isTimed = (c: Clip) => !!c.confirmed && !!c.durationS && !c.editing;
 
 export function clipStatus(c: Clip, cov: Coverage | null, processing: boolean, currentKey: string | null): ClipStatus {
   if (processing) return 'processando';
-  if (!c.confirmed) return c.candidates.length && c.durationS ? 'confirmar-horario' : 'precisa-horario';
-  if (!c.durationS) return 'precisa-horario';
-  if (c.durationNeedsCheck && !c.durationChecked) return 'precisa-confirmacao';
+  if (c.metaStatus === 'reading') return 'lendo';
+  if (c.editing) return 'editando';
+  if (!c.confirmed) return c.pending?.review ? 'precisa-revisao' : 'aguardando-horario';
+  if (!c.durationS) return 'aguardando-duracao';
   if (c.result && c.resultKey === currentKey) return c.result.ok ? 'gerado' : c.result.coverage.status === 'none' ? 'sem-correspondencia' : 'erro-exportacao';
-  if (!cov) return 'precisa-horario';
+  if (!cov) return 'aguardando-horario';
   if (cov.status === 'none') return 'sem-correspondencia';
   if (cov.status === 'partial') return c.allowPartial ? 'pronto' : 'cobertura-parcial';
   return 'pronto';
@@ -88,12 +96,19 @@ export function clipStatus(c: Clip, cov: Coverage | null, processing: boolean, c
 let seq = 0;
 export const newId = () => `c${Date.now().toString(36)}${(seq++).toString(36)}`;
 
-import type { DestinationId } from '../core/types';
 /** Aviso quando a câmera do arquivo não combina com o editor escolhido. */
 export function destinationMismatch(c: Clip, dest: DestinationId | null): string | null {
   if (!dest) return null;
   if (c.brand === 'insta360' && dest === 'mimo') return 'Arquivo da Insta360 com destino DJI Mimo. O Mimo trabalha com filmagens DJI; confira o destino.';
   if (c.brand === 'dji' && dest !== 'mimo') return 'Arquivo da DJI com destino Insta360. Confira se o editor escolhido abre este vídeo.';
-  if (c.ext === 'insv' && dest !== 'mimo') return null;
   return null;
+}
+
+export function originLabel(c: ConfirmedTime): string {
+  const f = c.fields;
+  if (f.date === 'auto' && f.time === 'auto' && f.tz === 'auto') return 'Horário detectado nos metadados';
+  if (f.date === 'manual' && f.time === 'manual' && f.tz === 'manual') return 'Horário informado manualmente';
+  const auto = (['date', 'time', 'tz'] as const).filter((k) => f[k] === 'auto').map((k) => ({ date: 'data', time: 'horário', tz: 'fuso' })[k]);
+  const man = (['date', 'time', 'tz'] as const).filter((k) => f[k] === 'manual').map((k) => ({ date: 'data', time: 'horário', tz: 'fuso' })[k]);
+  return `${auto.join(' e ')} dos metadados; ${man.join(' e ')} informado(s) por você`;
 }

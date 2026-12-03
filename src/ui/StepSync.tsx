@@ -5,7 +5,7 @@ import { activityWindow, sampleAt, samplesInWindow, type Coverage } from '../cor
 import { fmtDelta, fmtDur, fmtSpan, fmtInstant, parseDur, instantToWallClock, wallClockToInstant } from '../core/time';
 import type { Activity } from '../core/types';
 import { Axis, Notice, Pill, StatusPill } from './common';
-import type { Clip } from './model';
+import { isTimed, type Clip } from './model';
 
 const pct = (v: number) => `${Math.max(0, Math.min(100, v * 100))}%`;
 
@@ -17,7 +17,7 @@ export function StepSync(props: StepCtx & { canNext: boolean }) {
   const { p, update, statuses, coverages } = props;
   const act = p.activity!;
   const dest = destinationById(p.destination!);
-  const timed = p.clips.filter((c) => c.confirmed && c.durationS).sort((a, b) => a.confirmed!.startMs - b.confirmed!.startMs);
+  const timed = p.clips.filter(isTimed).sort((a, b) => a.confirmed!.startMs - b.confirmed!.startMs);
   const [selId, setSelId] = useState(timed[0]?.id);
   const sel = timed.find((c) => c.id === selId) ?? timed[0];
   const [deltaText, setDeltaText] = useState(String(p.globalDelta));
@@ -174,7 +174,7 @@ function Spark({ act, clip, delta, cov, cursorS }: { act: Activity; clip: Clip; 
   );
 }
 
-function ClipSync({ p, update, updateClip, clip, cov }: StepCtx & { clip: Clip; cov: Coverage | null }) {
+function ClipSync({ p, update, updateClip, setStep, clip, cov }: StepCtx & { clip: Clip; cov: Coverage | null }) {
   const act = p.activity!;
   const delta = effectiveDelta(p, clip);
   const D = clip.durationS!;
@@ -210,7 +210,10 @@ function ClipSync({ p, update, updateClip, clip, cov }: StepCtx & { clip: Clip; 
           <span className="kind video">Clipe de vídeo</span>
           <h3 style={{ overflowWrap: 'anywhere' }}>{clip.name}</h3>
         </div>
-        <span className="small muted num">Janela na atividade: {fmtInstant(w.start, tz)} – {fmtInstant(w.end, tz)}</span>
+        <div className="stack-sm" style={{ justifyItems: 'end' }}>
+          <span className="small muted num">Início {fmtInstant(C, tz, true)} · janela na atividade {fmtInstant(w.start, tz)} – {fmtInstant(w.end, tz)}</span>
+          <button className="btn small" onClick={() => { update((x) => ({ ...x, focusClipId: clip.id, clips: x.clips.map((c) => (c.id === clip.id ? { ...c, editing: true } : c)) })); setStep(1); }}>Editar horário</button>
+        </div>
       </div>
 
       <Spark act={act} clip={clip} delta={delta} cov={cov} cursorS={pos} />

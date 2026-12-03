@@ -188,3 +188,38 @@ describe('sha256 JS', () => {
     }
   });
 });
+
+import { resolveStart, parseDateBR, parseTimeHMS } from '../startTime';
+describe('início original do vídeo (RF05 v1.2)', () => {
+  const meta = (naive: number) => ({ ok: true, bytesRead: 0, durationS: 60, creationNaiveMs: naive });
+  const w = { y: 2026, mo: 11, d: 28, h: 11, mi: 41, s: 26 };
+  it('CA25: metadado UTC + nome local resolve sozinho, com fuso', () => {
+    const r = resolveStart(meta(Date.UTC(2026, 10, 28, 14, 41, 26)), w);
+    expect(r.kind).toBe('resolved');
+    if (r.kind === 'resolved') { expect(r.instant).toBe(Date.parse('2026-11-28T14:41:26Z')); expect(r.timeZone).toBe('America/Sao_Paulo'); }
+  });
+  it('CA27: metadado igual ao nome pede só o fuso, preservando data e hora', () => {
+    const r = resolveStart(meta(Date.UTC(2026, 10, 28, 11, 41, 26)), w);
+    expect(r.kind).toBe('partial');
+    if (r.kind === 'partial') { expect(r.needs).toEqual(['tz']); expect(r.time).toEqual({ h: 11, mi: 41, s: 26 }); expect(r.date).toEqual({ y: 2026, mo: 11, d: 28 }); }
+  });
+  it('CA26: sem metadado nem nome pede data, hora e fuso', () => {
+    const r = resolveStart(undefined, undefined);
+    expect(r.kind === 'partial' && r.needs).toEqual(['date', 'time', 'tz']);
+  });
+  it('divergência entre metadado e nome exige revisão', () => {
+    const r = resolveStart(meta(Date.UTC(2026, 10, 28, 11, 52, 3)), w);
+    expect(r.kind === 'partial' && r.review).toBe(true);
+  });
+  it('CA28: validação de data e hora', () => {
+    expect(parseDateBR('31/02/2026')).toBeNull();
+    expect(parseDateBR('28/11/2026')).toEqual({ y: 2026, mo: 11, d: 28 });
+    expect(parseTimeHMS('11:41')).toBeNull();
+    expect(parseTimeHMS('24:00:00')).toBeNull();
+    expect(parseTimeHMS('11:41:26')).toEqual({ h: 11, mi: 41, s: 26 });
+  });
+  it('CA30: clipe que atravessa a meia-noite', () => {
+    const start = wallClockToInstant({ y: 2026, mo: 11, d: 28, h: 23, mi: 59, s: 30 }, 'America/Sao_Paulo');
+    expect(new Date(start + 90_000).toISOString()).toBe('2026-11-29T03:01:00.000Z');
+  });
+});

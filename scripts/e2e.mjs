@@ -22,20 +22,21 @@ await page.setInputFiles('#vid-any', vids);
 await page.waitForTimeout(500);
 await shot('1-arquivos');
 await page.getByRole('button', { name: 'Ver diagnóstico' }).click();
-await page.getByLabel('Confirmo o fuso em que gravei os vídeos.').check();
 await page.getByRole('button', { name: 'Sim, originais' }).click();
-await shot('2a-sugestoes');
-await page.getByRole('button', { name: 'Confirmar as sugestões' }).click();
-// confirma cada clipe com a sugestão
+await shot('2a-pendentes');
+// só o fuso falta nos clipes DJI (metadado = nome do arquivo)
+await page.getByRole('button', { name: /Usar o fuso registrado na atividade/ }).first().click();
+await page.getByRole('button', { name: 'Aplicar', exact: true }).click();
+// clipe sem metadados: data, horário, fuso e duração
 const items = page.locator('.clip-item');
-const n = await items.count();
-for (let i = 0; i < n; i++) {
-  await items.nth(i).click();
-  const btn = page.getByRole('button', { name: 'Confirmar horário' });
-  if (await btn.isVisible()) await btn.click();
-  const chk = page.getByLabel('Conferi início e duração no editor Insta360.');
-  if (await chk.isVisible()) await chk.check();
-}
+await page.locator('.clip-item', { hasText: 'clipe_celular' }).click();
+await page.getByPlaceholder('DD/MM/AAAA').fill('28112026');
+await page.getByPlaceholder(/HH:MM:SS/).fill('124000');
+await page.locator('label.field', { hasText: 'Fuso da gravação' }).locator('select').selectOption('America/Sao_Paulo');
+await page.getByPlaceholder('mm:ss ou segundos').fill('2:00');
+await shot('2b-manual');
+await page.getByRole('button', { name: 'Aplicar horário' }).click();
+console.log('clip list', await items.allInnerTexts());
 await items.nth(0).click();
 await shot('2-diagnostico');
 await page.getByRole('button', { name: 'Sincronizar' }).click();
