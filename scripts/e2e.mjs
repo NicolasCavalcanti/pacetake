@@ -1,6 +1,6 @@
 // Fluxo completo no computador, começando sem destino e sem FIT (caso relatado: o diagnóstico precisa abrir).
 import { chromium } from 'playwright-core';
-import { readdirSync, mkdirSync } from 'node:fs';
+import { readdirSync, mkdirSync, readFileSync } from 'node:fs';
 const S = process.env.SAMPLES_DIR || '/tmp/samples';
 const OUT = process.env.SHOTS || '/tmp/shots';
 mkdirSync(OUT, { recursive: true });
@@ -89,6 +89,23 @@ const dl2 = page.waitForEvent('download');
 await page.getByRole('button', { name: 'Baixar FIT' }).first().click();
 const d2 = await dl2; await d2.saveAs(`${OUT}/${d2.suggestedFilename()}`);
 console.log('fit', d2.suggestedFilename());
+// Insta360 App: FIT com GPX alternativo, ambos no ZIP
+await page.locator('.page-head select').selectOption('insta360-app');
+await page.getByRole('button', { name: /^Gerar (novamente|.*FIT)/ }).click();
+await page.waitForSelector('text=Arquivo FIT gerado e validado, com GPX alternativo.');
+const dl3 = page.waitForEvent('download');
+await page.getByRole('button', { name: 'Baixar GPX (alternativa)' }).first().click();
+const d3 = await dl3; await d3.saveAs(`${OUT}/${d3.suggestedFilename()}`);
+await must(Promise.resolve(d3.suggestedFilename().endsWith('_video_insta360app.gpx') || d3.suggestedFilename().endsWith('_video_insta360app_parcial.gpx')), 'GPX alternativo baixado');
+const dl4 = page.waitForEvent('download');
+await page.getByRole('button', { name: 'Baixar tudo (ZIP)' }).click();
+const d4 = await dl4; const zp = `${OUT}/${d4.suggestedFilename()}`; await d4.saveAs(zp);
+const { default: JSZip } = await import('jszip');
+const names = Object.keys((await JSZip.loadAsync(readFileSync(zp))).files);
+console.log('zip insta360', names);
+await must(Promise.resolve(names.some((n) => n.endsWith('.gpx')) && names.filter((n) => n.endsWith('.fit')).length === names.filter((n) => n.endsWith('.gpx')).length), 'ZIP com um GPX por FIT');
+await must(page.getByText('Se o app recusar o .fit, repita o passo anterior com o .gpx').count().then((n) => n === 1), 'instrução do GPX no passo a passo');
+await shot('5-resultado-insta360');
 console.log('statuses', await page.locator('.pill').allInnerTexts());
 console.log('errors', errors);
 console.log('external requests', requests);

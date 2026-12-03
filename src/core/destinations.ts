@@ -1,7 +1,7 @@
 import type { DestinationId, IndicatorKey } from './types';
 
-export const PROFILE_VERSION = 'pt-derivado-1.1.0';
-export const APP_VERSION = '0.1.0';
+export const PROFILE_VERSION = 'pt-derivado-1.2.0';
+export const APP_VERSION = '0.2.0';
 
 export interface Destination {
   id: DestinationId;
@@ -13,6 +13,8 @@ export interface Destination {
   indicators: IndicatorKey[];
   /** O destino oferece correção de horário própria? */
   hasOwnTimeCorrection: boolean;
+  /** O destino aceita GPX com horários; o PaceTake gera um GPX como alternativa ao FIT. */
+  gpxAlternative: boolean;
   summary: string;
   importSteps: string[];
   notes: string[];
@@ -27,6 +29,7 @@ export const DESTINATIONS: Destination[] = [
     platform: 'Celular',
     indicators: ['position', 'speed', 'distance', 'altitude', 'heartRate', 'cadence', 'power'],
     hasOwnTimeCorrection: true,
+    gpxAlternative: false,
     summary: 'Clipes de câmeras DJI editados no celular.',
     importSteps: [
       'Salve o arquivo FIT no celular (se baixou o ZIP, extraia antes).',
@@ -47,14 +50,18 @@ export const DESTINATIONS: Destination[] = [
     platform: 'Celular',
     indicators: ['position', 'speed', 'distance', 'altitude', 'heartRate', 'cadence', 'power'],
     hasOwnTimeCorrection: true,
+    gpxAlternative: true,
     summary: 'Edição e Stats pelo celular, incluindo vídeos 360° reenquadrados.',
     importSteps: [
-      'Salve o arquivo FIT no celular (se baixou o ZIP, extraia antes).',
+      'Baixe no celular o arquivo .fit deste clipe. Se ele veio dentro de um .zip, extraia antes: o app da Insta360 não abre ZIP.',
       'No app Insta360, abra a gravação original no álbum. Em vídeo 360°, faça o reenquadramento (Frame Cut) e siga para Editar.',
-      'Toque em Stats, depois em Fonte de dados > Arquivos locais, e selecione o FIT desta gravação.',
+      'Toque em Stats, depois em Fonte de dados > Arquivos locais, e selecione o .fit desta gravação. Também dá para compartilhar o .fit com o app Insta360 pelo gerenciador de arquivos do celular.',
+      'Se o app recusar o .fit, repita o passo anterior com o .gpx deste clipe (alternativa gerada junto).',
       'Confira os indicadores no começo e perto do fim. Exporte como vídeo plano (por exemplo, vertical para Reel).',
     ],
     notes: [
+      'Selecione o arquivo que termina em .fit ou .gpx. Um .zip aparece como arquivo incompatível no app.',
+      'O GPX leva posição, altitude, horário, frequência cardíaca, cadência e temperatura. Velocidade e distância o app calcula pelo GPS; potência só vai no FIT.',
       'O ajuste de horário já está aplicado no arquivo. Evite usar a correção de horário do Stats; se precisar, ajuste aqui e gere de novo.',
       'Vídeo com Stats deve ser exportado plano. A exportação esférica 360° com Stats não é suportada pela Insta360.',
       'Timelapse, TimeShift, câmera lenta e Bullet Time não aceitam Stats.',
@@ -68,11 +75,13 @@ export const DESTINATIONS: Destination[] = [
     platform: 'Computador',
     indicators: ['position', 'speed', 'distance', 'altitude'],
     hasOwnTimeCorrection: false,
+    gpxAlternative: true,
     summary: 'Edição e Stats no computador. O FIT precisa chegar com o horário já corrigido.',
     importSteps: [
-      'Guarde o FIT no computador, junto da gravação (extraia o ZIP, se for o caso).',
+      'Guarde o .fit no computador, junto da gravação (extraia o ZIP, se for o caso).',
       'No Insta360 Studio (5.7.6 ou mais recente), abra a gravação original. Os arquivos de lentes ficam juntos; use o arquivo principal.',
-      'Abra o painel Stats (Dashboard) e importe manualmente o FIT desta gravação.',
+      'Abra o painel Stats (Dashboard) e importe manualmente o .fit desta gravação.',
+      'Se o Studio recusar o .fit, importe o .gpx deste clipe (alternativa gerada junto).',
       'Confira os indicadores no começo e perto do fim. Exporte como vídeo plano.',
     ],
     notes: [

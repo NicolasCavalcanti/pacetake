@@ -14,7 +14,8 @@ Todo o processamento acontece no navegador: nenhum arquivo, rota ou horário é 
 3. **Sincronização** — linha do tempo, ajuste global Δ, exceção por clipe, conferência de um acontecimento
    (prévia de vídeo opcional), cobertura e consentimento para arquivo parcial.
 4. **Resultado** — geração em Web Worker com cancelamento, validação interna, FIT individual, ZIP com relatório
-   e manifesto, instruções por destino e retorno opcional (local, sem envio).
+   e manifesto, instruções por destino e retorno opcional (local, sem envio). Para Insta360 App e Studio,
+   cada clipe também ganha um GPX alternativo (posição, altitude, horário, FC, cadência e temperatura).
 
 ## Convenção de ajuste (RN03)
 
@@ -38,7 +39,10 @@ e depois `SAMPLES_DIR=/tmp/samples node scripts/e2e.mjs`.
 ## Estrutura
 
 - `src/core/fit.ts` — leitura e diagnóstico do FIT (Garmin FIT JavaScript SDK).
-- `src/core/engine.ts` — janela, cobertura, temporizador, geração do derivado e validação.
+- `src/core/engine.ts` — janela, cobertura, temporizador, geração do derivado e validação. O cabeçalho sai como
+  protocolo FIT 1.0 (o SDK em JavaScript grava um byte fora do padrão) e velocidade e altitude vão também nos
+  campos antigos de 16 bits, lidos por apps que ignoram os campos "enhanced".
+- `src/core/gpx.ts` — GPX 1.1 alternativo, com os mesmos horários do FIT e extensão TrackPointExtension v1.
 - `src/core/mp4.ts` — leitura progressiva de metadados MP4/MOV/INSV por `Blob.slice`.
 - `src/core/naming.ts` — reconhecimento de nomes DJI/Insta360 e agrupamento de lentes e prévias.
 - `src/core/destinations.ts` — perfis dos destinos (indicadores esperados, instruções, observações).

@@ -1,11 +1,12 @@
-import { Decoder, Encoder, Profile, Stream } from '@garmin/fitsdk';
+import { CrcCalculator, Decoder, Encoder, Profile, Stream } from '@garmin/fitsdk';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const writeMsg = (enc: Encoder, num: number, mesg: Record<string, unknown>) => (enc as any).onMesg(num, mesg);
 import type { Activity, DestinationId, IndicatorKey, Interval, Sample } from './types';
 import { INDICATOR_KEYS } from './types';
 import { indicatorStats, isUsefulSample, sampleHas } from './fit';
 import { APP_VERSION, PROFILE_VERSION, destinationById } from './destinations';
-import { tzOffsetMinutes } from './time';
+import { fmtDelta, tzOffsetMinutes } from './time';
+import { buildGpx, type GpxField } from './gpx';
 
 const FIT_EPOCH_MS = 631065600000;
 /** Tolerância de borda: amostragem discreta não torna um clipe parcial (CA17). */
@@ -152,6 +153,8 @@ export interface DeriveResult {
   outStart: number;
   outEnd: number;
   activeS?: number;
+  /** Alternativa em GPX, para destinos que a aceitam. */
+  gpx?: { xml: string; fileName: string; pointCount: number; fields: GpxField[] };
 }
 
 export function sanitizeName(name: string): string {
@@ -159,11 +162,41 @@ export function sanitizeName(name: string): string {
   return base.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'clipe';
 }
 
-export function derivedFileName(clipName: string, dest: DestinationId, partial: boolean): string {
-  return `${sanitizeName(clipName)}_video_${destinationById(dest).fileSuffix}${partial ? '_parcial' : ''}.fit`;
+export function derivedFileName(clipName: string, dest: DestinationId, partial: boolean, ext: 'fit' | 'gpx' = 'fit'): string {
+  return `${sanitizeName(clipName)}_video_${destinationById(dest).fileSuffix}${partial ? '_parcial' : ''}.${ext}`;
 }
 
 const toFitDate = (msv: number) => new Date(Math.floor(msv / 1000) * 1000);
+
+/** Byte de protocolo do cabeçalho. O SDK em JavaScript grava 2, fora do padrão (0x10 ou 0x20);
+ * o derivado não usa campos de desenvolvedor nem tipos de 64 bits, então declara 1.0, aceito por qualquer leitor. */
+export const FIT_PROTOCOL_1_0 = 0x10;
+
+/** Corrige o byte de protocolo e recalcula o CRC do cabeçalho e o do arquivo. */
+export function normalizeFitHeader(b: Uint8Array): Uint8Array {
+  const out = b.slice();
+  out[1] = FIT_PROTOCOL_1_0;
+  if (out[0] >= 14) {
+    const h = CrcCalculator.calculateCRC(out, 0, 12);
+    out[12] = h & 0xff; out[13] = (h >> 8) & 0xff;
+  }
+  const f = CrcCalculator.calculateCRC(out, 0, out.length - 2);
+  out[out.length - 2] = f & 0xff; out[out.length - 1] = (f >> 8) & 0xff;
+  return out;
+}
+
+/** Número de série estável (uint32z, nunca 0) para este derivado: muda quando o conteúdo muda. */
+function derivedSerial(parts: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < parts.length; i++) { h ^= parts.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h || 1;
+}
+
+/** Faixas dos campos antigos (altitude e speed de 16 bits), lidos por apps que ignoram os campos "enhanced". */
+const LEGACY_ALT = { min: -500, max: 12606 };
+const LEGACY_SPEED_MAX = 65.534;
+const legacyAlt = (v: number) => v >= LEGACY_ALT.min && v <= LEGACY_ALT.max;
+const legacySpeed = (v: number) => v >= 0 && v <= LEGACY_SPEED_MAX;
 
 export function deriveFit(inp: DeriveInput): DeriveResult {
   const { activity: act, timing } = inp;
@@ -200,7 +233,9 @@ export function deriveFit(inp: DeriveInput): DeriveResult {
 
   const enc = new Encoder();
   const ts = (t: number) => toFitDate(t);
-  writeMsg(enc, Profile.MesgNum.FILE_ID, { type: 'activity', manufacturer: 'development', product: 0, timeCreated: ts(C), productName: 'PaceTake' });
+  // Identificação própria da ferramenta (RN10): fabricante "development", sem se passar pelo relógio.
+  const serialNumber = derivedSerial(`${act.sha256}|${inp.clipName}|${timing.startMs}|${timing.durationS}|${timing.deltaS}`);
+  writeMsg(enc, Profile.MesgNum.FILE_ID, { type: 'activity', manufacturer: 'development', product: 0, serialNumber, timeCreated: ts(C), productName: 'PaceTake' });
   writeMsg(enc, Profile.MesgNum.FILE_CREATOR, { softwareVersion: 1 });
   writeMsg(enc, Profile.MesgNum.DEVICE_INFO, { timestamp: ts(C), deviceIndex: 'creator', manufacturer: 'development', product: 0, productName: 'PaceTake ' + APP_VERSION });
 
@@ -220,8 +255,8 @@ export function deriveFit(inp: DeriveInput): DeriveResult {
   for (const s of samples) {
     const r: Record<string, unknown> = { timestamp: ts(s.t + deltaMs) };
     if (s.lat !== undefined && s.lon !== undefined) { r.positionLat = s.lat; r.positionLong = s.lon; used.add('position'); }
-    if (s.alt !== undefined) { r.enhancedAltitude = s.alt; used.add('altitude'); }
-    if (s.speed !== undefined) { r.enhancedSpeed = s.speed; used.add('speed'); }
+    if (s.alt !== undefined) { r.enhancedAltitude = s.alt; if (legacyAlt(s.alt)) r.altitude = s.alt; used.add('altitude'); }
+    if (s.speed !== undefined) { r.enhancedSpeed = s.speed; if (legacySpeed(s.speed)) r.speed = s.speed; used.add('speed'); }
     if (distanceMode === 'relativa' && s.dist !== undefined) { r.distance = Math.max(0, s.dist - (distRef as number)); used.add('distance'); }
     if (s.hr !== undefined) { r.heartRate = s.hr; used.add('heartRate'); }
     if (s.cad !== undefined) { r.cadence = s.cad; used.add('cadence'); if (s.fcad !== undefined) r.fractionalCadence = s.fcad; }
@@ -253,7 +288,7 @@ export function deriveFit(inp: DeriveInput): DeriveResult {
   if (coverage.timer.known && coverage.timer.activeS !== undefined) summary.totalTimerTime = coverage.timer.activeS;
   if (distanceMode === 'relativa') summary.totalDistance = distTotal;
   const maxHr = maxOf((s) => s.hr); if (maxHr !== undefined) summary.maxHeartRate = maxHr;
-  const maxSp = maxOf((s) => s.speed); if (maxSp !== undefined) summary.enhancedMaxSpeed = maxSp;
+  const maxSp = maxOf((s) => s.speed); if (maxSp !== undefined) { summary.enhancedMaxSpeed = maxSp; if (legacySpeed(maxSp)) summary.maxSpeed = maxSp; }
   const firstPos = samples.find((s) => s.lat !== undefined);
   if (firstPos) { summary.startPositionLat = firstPos.lat; summary.startPositionLong = firstPos.lon; }
 
@@ -266,7 +301,7 @@ export function deriveFit(inp: DeriveInput): DeriveResult {
   };
   if (summary.totalTimerTime !== undefined) activityMesg.totalTimerTime = summary.totalTimerTime;
   writeMsg(enc, Profile.MesgNum.ACTIVITY, activityMesg);
-  const bytes = enc.close();
+  const bytes = normalizeFitHeader(enc.close());
 
   const partial = coverage.status === 'partial';
   const result: DeriveResult = {
@@ -280,10 +315,16 @@ export function deriveFit(inp: DeriveInput): DeriveResult {
     fieldsUsed: INDICATOR_KEYS.filter((k) => used.has(k)),
     activeS: coverage.timer.activeS,
   };
-  void dest;
   result.checks = validateDerived(bytes, inp, result, samples);
   result.ok = result.checks.every((c) => c.ok);
-  if (!result.ok) { result.blockedReason = 'O arquivo gerado não passou na validação interna e não será entregue.'; delete result.bytes; }
+  if (!result.ok) { result.blockedReason = 'O arquivo gerado não passou na validação interna e não será entregue.'; delete result.bytes; return result; }
+  if (dest.gpxAlternative) {
+    const g = buildGpx({
+      name: inp.clipName, sport: act.sport, creator: `PaceTake ${APP_VERSION}`, startMs: C, samples, deltaMs,
+      description: `Gerado pelo PaceTake a partir de ${act.fileName} para o clipe ${inp.clipName}. Horários ajustados em ${fmtDelta(timing.deltaS)} (câmera − atividade).`,
+    });
+    if (g) result.gpx = { xml: g.xml, fileName: derivedFileName(inp.clipName, inp.destination, partial, 'gpx'), pointCount: g.pointCount, fields: g.fields };
+  }
   return result;
 }
 
@@ -297,6 +338,7 @@ export function validateDerived(bytes: Uint8Array, inp: DeriveInput, res: Derive
   add('assinatura', 'Assinatura FIT', sig);
   const integ = sig && dec.checkIntegrity();
   add('crc', 'Tamanho e CRC', integ);
+  add('cabecalho', 'Cabeçalho no padrão FIT 1.0', bytes[0] === 14 && bytes[1] === FIT_PROTOCOL_1_0 && CrcCalculator.calculateCRC(bytes, 0, 12) === (bytes[12] | (bytes[13] << 8)));
   if (!integ) return checks;
   const { messages, errors } = dec.read();
   add('leitura', 'Leitura completa sem erros', errors.length === 0, errors.length ? String(errors[0]) : undefined);

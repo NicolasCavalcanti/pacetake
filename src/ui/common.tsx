@@ -104,11 +104,11 @@ export async function downloadBlob(blob: Blob, name: string): Promise<string | n
     if (!ARTIFACT_EXTS.includes(ext)) {
       const z = new JSZip(); z.file(name, blob);
       data = await z.generateAsync({ type: 'blob', compression: 'DEFLATE' });
-      filename = name.replace(/\.[^.]+$/, '') + '.zip';
+      filename = name + '.zip'; // ex.: clipe.fit.zip, para o .fit e o .gpx do mesmo clipe não terem o mesmo nome
     }
     const dl = (await host.use('downloads')) as ClaudeDownloads | null;
     if (!dl) return 'Este ambiente não permite salvar arquivos. Abra o PaceTake num navegador.';
-    try { await dl.save({ filename, data }); return filename !== name ? `Salvo como ${filename}: extraia o ZIP para usar o arquivo .fit.` : null; }
+    try { await dl.save({ filename, data }); return filename !== name ? `Salvo como ${filename}: extraia o ZIP para usar o arquivo .${ext}.` : null; }
     catch (e) {
       const code = (e as { code?: string }).code;
       if (code === 'declined') return null;

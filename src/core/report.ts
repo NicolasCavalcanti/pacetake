@@ -65,6 +65,7 @@ export function buildReport(act: Activity, dest: DestinationId, clips: ReportCli
     if (r.omittedFields.length) L.push(`  Omitidos: ${r.omittedFields.join(', ')}`);
     if (r.ok) {
       L.push(`  Arquivo: ${r.fileName} — ${r.recordCount} registros`);
+      if (r.gpx) L.push(`  Alternativa GPX: ${r.gpx.fileName} — ${r.gpx.pointCount} pontos com GPS`);
       L.push(`  Validação interna: aprovada (${r.checks.map((k) => k.label).join('; ')})`);
       L.push('  Importação no destino: pendente de confirmação.');
     } else {

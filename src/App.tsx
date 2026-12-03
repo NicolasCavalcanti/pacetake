@@ -14,6 +14,7 @@ import { StepFiles } from './ui/StepFiles';
 import { StepDiagnosis } from './ui/StepDiagnosis';
 import { StepSync } from './ui/StepSync';
 import { StepResult } from './ui/StepResult';
+import { APP_VERSION } from './core/destinations';
 
 type Theme = 'system' | 'light' | 'dark';
 
@@ -327,7 +328,7 @@ export default function App() {
         </main>
       </div>
       <footer className="app-foot">
-        PaceTake {`0.1.0`} · Os arquivos são processados neste navegador e não são enviados. Recarregar ou fechar a página apaga o projeto.
+        PaceTake {APP_VERSION} · Os arquivos são processados neste navegador e não são enviados. Recarregar ou fechar a página apaga o projeto.
       </footer>
     </div>
   );

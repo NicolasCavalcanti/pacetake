@@ -5,9 +5,10 @@ import { APP_VERSION, DESTINATIONS, PROFILE_VERSION, destinationById } from '../
 import { buildReport, type ReportClip } from '../core/report';
 import { INDICATOR_LABEL } from '../core/types';
 import { fmtDelta, fmtDur, fmtInstant } from '../core/time';
-import { Notice, Pill, StatusPill, downloadBlob } from './common';
+import { Notice, Pill, StatusPill, downloadBlob, inClaudeArtifact } from './common';
 import { isTimed, originLabel, type Clip } from './model';
 
+const PUBLIC_URL = 'https://nicolascavalcanti.github.io/pacetake/';
 const REASONS = ['Dados fora do tempo', 'Arquivo não aceito', 'Indicadores faltando', 'Não encontrei o arquivo no celular', 'Outro'];
 
 export function StepResult(props: StepCtx & { generate: (ids: string[]) => void; cancel: () => void; processing: { done: number; total: number } | null }) {
@@ -50,7 +51,7 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
     source: { file: act.fileName, sha256: act.sha256 },
     clips: reportClips().map((c) => ({
       clip: c.name, files: c.files, start: new Date(c.startMs).toISOString(), timeZone: c.timeZone, durationS: c.durationS, deltaS: c.deltaS, deltaSource: c.deltaSource,
-      output: c.result?.ok ? c.result.fileName : null, coverage: c.result?.coverage.status ?? null,
+      output: c.result?.ok ? c.result.fileName : null, outputGpx: c.result?.ok ? c.result.gpx?.fileName ?? null : null, coverage: c.result?.coverage.status ?? null,
       dataFromS: c.result?.coverage.coveredFromS, dataToS: c.result?.coverage.coveredToS, distanceMode: c.result?.distanceMode,
       omitted: c.result?.omittedFields, checks: c.result?.checks.map((k) => ({ id: k.id, ok: k.ok })), excluded: c.excludedReason ?? null,
     })),
@@ -58,7 +59,10 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
 
   const zip = async () => {
     const z = new JSZip();
-    for (const c of generated) z.file(c.result!.fileName!, c.result!.bytes!);
+    for (const c of generated) {
+      z.file(c.result!.fileName!, c.result!.bytes!);
+      if (c.result!.gpx) z.file(c.result!.gpx.fileName, c.result!.gpx.xml);
+    }
     z.file('relatorio_pacetake.txt', reportText());
     z.file('manifesto_pacetake.json', JSON.stringify(manifest(), null, 2));
     const blob = await z.generateAsync({ type: 'blob', compression: 'DEFLATE' });
@@ -110,6 +114,11 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
               </div>
             )}
             {dlMsg && <Notice tone="info" title={dlMsg} />}
+            {inClaudeArtifact() && generated.length > 0 && (
+              <Notice tone="warn" title="Aqui no Claude, cada arquivo é salvo dentro de um .zip.">
+                Extraia o .zip antes de importar: o {dest.label} não abre ZIP. No celular, é mais simples abrir o PaceTake pelo link público, que salva o .fit direto: <a href={PUBLIC_URL} target="_blank" rel="noreferrer">{PUBLIC_URL.replace('https://', '')}</a>
+              </Notice>
+            )}
             <p className="xs muted">O ZIP precisa ser extraído antes de importar. Os originais não são alterados.</p>
           </div>
           <div className="card stack-sm">
@@ -133,8 +142,11 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
                   <span className="small muted num">{fmtInstant(c.confirmed!.startMs, c.confirmed!.timeZone, true)} · {fmtDur(c.durationS!)} · ajuste {fmtDelta(effectiveDelta(p, c))}</span>
                   {r?.ok && (
                     <>
-                      <span className="small"><strong className="num">{r.fileName}</strong></span>
-                      <Notice tone="success" title="Arquivo FIT gerado e validado.">Importe-o no {dest.label} e confirme se os dados estão no tempo certo.</Notice>
+                      <span className="small fname"><strong className="num">{r.fileName}</strong></span>
+                      <Notice tone="success" title={r.gpx ? 'Arquivo FIT gerado e validado, com GPX alternativo.' : 'Arquivo FIT gerado e validado.'}>
+                        Importe o .fit no {dest.label} e confirme se os dados estão no tempo certo.
+                        {r.gpx && <> Se o app recusar o .fit, use o .gpx deste clipe ({r.gpx.pointCount} pontos com GPS).</>}
+                      </Notice>
                       {r.coverage.status === 'partial' && <span className="small">Dados de {fmtDur(r.coverage.coveredFromS)} a {fmtDur(r.coverage.coveredToS)} do vídeo; o restante fica sem dados.</span>}
                       <span className="small muted">
                         {r.recordCount} registros · {r.fieldsUsed.map((k) => INDICATOR_LABEL[k]).join(', ')}
@@ -153,7 +165,12 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
                   {r && !r.ok && <Notice tone="error" title="Erro de exportação">{r.blockedReason} {r.checks.filter((k) => !k.ok).map((k) => k.label).join(', ')}</Notice>}
                 </div>
                 <div>
-                  {r?.ok && <button className="btn" onClick={() => save(new Blob([r.bytes! as BlobPart], { type: 'application/octet-stream' }), r.fileName!)}>Baixar FIT</button>}
+                  {r?.ok && (
+                    <div className="dl-actions">
+                      <button className="btn" onClick={() => save(new Blob([r.bytes! as BlobPart], { type: 'application/octet-stream' }), r.fileName!)}>Baixar FIT</button>
+                      {r.gpx && <button className="btn ghost small" onClick={() => save(new Blob([r.gpx!.xml], { type: 'application/gpx+xml' }), r.gpx!.fileName)}>Baixar GPX (alternativa)</button>}
+                    </div>
+                  )}
                 </div>
               </div>
             );

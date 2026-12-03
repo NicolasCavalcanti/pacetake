@@ -5,7 +5,8 @@ import { makeActivityFit, makeMp4 } from './fixtures';
 import { readMp4Meta } from '../mp4';
 import { groupFiles, parseCameraName } from '../naming';
 import { wallClockToInstant, tzOffsetMinutes } from '../time';
-import { Decoder, Stream } from '@garmin/fitsdk';
+import { CrcCalculator, Decoder, Stream } from '@garmin/fitsdk';
+import { buildGpx } from '../gpx';
 
 const T0 = Date.parse('2026-11-28T14:41:29Z');
 const load = (o = {}) => {
@@ -231,5 +232,64 @@ describe('início original do vídeo (RF05 v1.2)', () => {
   it('CA30: clipe que atravessa a meia-noite', () => {
     const start = wallClockToInstant({ y: 2026, mo: 11, d: 28, h: 23, mi: 59, s: 30 }, 'America/Sao_Paulo');
     expect(new Date(start + 90_000).toISOString()).toBe('2026-11-29T03:01:00.000Z');
+  });
+});
+
+describe('compatibilidade do FIT gerado com leitores de terceiros (Insta360)', () => {
+  const a = load({ seconds: 300 });
+  const inp = { activity: a, clipName: 'VID_20261128_114200_00_001.insv', timing: { startMs: T0 + 60_000, durationS: 30, deltaS: 2 }, destination: 'insta360-app' as const, timeZone: 'America/Sao_Paulo', allowPartial: false };
+  const r = deriveFit(inp);
+  const b = r.bytes!;
+  it('cabeçalho no padrão: 14 bytes, protocolo 1.0, CRC do cabeçalho e do arquivo válidos', () => {
+    expect(r.ok).toBe(true);
+    expect(b[0]).toBe(14);
+    expect(b[1]).toBe(0x10);
+    expect(String.fromCharCode(b[8], b[9], b[10], b[11])).toBe('.FIT');
+    expect(CrcCalculator.calculateCRC(b, 0, 12)).toBe(b[12] | (b[13] << 8));
+    expect(CrcCalculator.calculateCRC(b, 0, b.length)).toBe(0); // CRC do arquivo inclui os 2 bytes finais
+    expect(r.checks.find((k) => k.id === 'cabecalho')?.ok).toBe(true);
+  });
+  it('grava velocidade e altitude também nos campos antigos, e identificação própria com número de série', () => {
+    const m = decode(b);
+    const rec = m.recordMesgs[0];
+    expect(rec.altitude).toBeCloseTo(50, 1);
+    expect(rec.enhancedAltitude).toBeCloseTo(50, 1);
+    expect(rec.speed).toBeCloseTo(3, 3);
+    expect(rec.enhancedSpeed).toBeCloseTo(3, 3);
+    expect(m.sessionMesgs[0].maxSpeed).toBeCloseTo(3, 3);
+    const fid = m.fileIdMesgs[0];
+    expect(fid.manufacturer).toBe('development');
+    expect(fid.productName).toBe('PaceTake');
+    expect(fid.serialNumber).toBeGreaterThan(0);
+    expect(deriveFit({ ...inp, timing: { ...inp.timing, deltaS: 3 } }).bytes).not.toEqual(b);
+  });
+  it('gera GPX alternativo para Insta360 com os mesmos horários do FIT', () => {
+    expect(r.gpx?.fileName).toBe('VID_20261128_114200_00_001_video_insta360app.gpx');
+    const xml = r.gpx!.xml;
+    const pts = [...xml.matchAll(/<trkpt lat="([-\d.]+)" lon="([-\d.]+)">(.*?)<\/trkpt>/g)];
+    expect(pts.length).toBe(r.recordCount);
+    expect(r.gpx!.pointCount).toBe(pts.length);
+    const fitTimes = decode(b).recordMesgs.map((x: any) => (x.timestamp as Date).toISOString().replace('.000Z', 'Z'));
+    expect(pts.map((p) => /<time>(.*?)<\/time>/.exec(p[3])![1])).toEqual(fitTimes);
+    // posição em graus a partir de semicírculos, sem alterar o ponto
+    const s0 = a.records.find((s) => s.t === T0 + 60_000 - 2000)!;
+    expect(Number(pts[0][1])).toBeCloseTo(s0.lat! * 180 / 2 ** 31, 6);
+    expect(Number(pts[0][2])).toBeCloseTo(s0.lon! * 180 / 2 ** 31, 6);
+    expect(pts[0][3]).toMatch(/^<ele>50\.0<\/ele><time>[^<]+<\/time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>\d+<\/gpxtpx:hr><gpxtpx:cad>85<\/gpxtpx:cad><\/gpxtpx:TrackPointExtension><\/extensions>$/);
+    expect(xml).toContain('<type>running</type>');
+    expect(r.gpx!.fields).toEqual(['ele', 'hr', 'cad']);
+  });
+  it('DJI Mimo não recebe GPX; atividade sem GPS também não', () => {
+    expect(deriveFit({ ...inp, destination: 'mimo' }).gpx).toBeUndefined();
+    const noGps = { ...a, records: a.records.map(({ lat: _lat, lon: _lon, ...s }) => s) };
+    const g = deriveFit({ ...inp, activity: noGps });
+    expect(g.ok).toBe(true);
+    expect(g.gpx).toBeUndefined();
+  });
+  it('escapa caracteres especiais no GPX', () => {
+    const g = buildGpx({ name: 'a<b>&"c"', creator: 'PaceTake', description: 'x & y', startMs: T0, deltaMs: 0, samples: [{ t: T0, lat: 0, lon: 0 }] })!;
+    expect(g.xml).toContain('<name>a&lt;b&gt;&amp;&quot;c&quot;</name>');
+    expect(g.xml).toContain('<desc>x &amp; y</desc>');
+    expect(g.xml).toContain('<trkpt lat="0.0000000" lon="0.0000000"><time>2026-11-28T14:41:29Z</time></trkpt>');
   });
 });
