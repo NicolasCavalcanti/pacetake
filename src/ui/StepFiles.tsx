@@ -6,6 +6,7 @@ import { SPORT_LABEL } from '../core/fit';
 import { fmtDur, fmtInstant, listTimeZones, parseDur, parseInputWall, wallClockToInstant } from '../core/time';
 import { Notice, Pill, StatusPill } from './common';
 import { destinationMismatch } from './model';
+import { candidateInstant, suggestedCandidate } from '../App';
 
 interface Props extends StepCtx {
   onFit: (f: File) => void;
@@ -156,6 +157,10 @@ export function StepFiles(props: Props) {
                 {c.files.length > 1 && (
                   <span className="xs muted">Mesma gravação: {c.files.slice(1).map((f) => `${f.name} (${f.roleLabel.toLowerCase()})`).join(', ')}</span>
                 )}
+                {!c.confirmed && suggestedCandidate(p, c) >= 0 && (
+                  <span className="xs muted num">Início lido: {fmtInstant(candidateInstant(c.candidates[suggestedCandidate(p, c)], p.timeZone), p.timeZone, true)} · confirme no diagnóstico</span>
+                )}
+                {c.metaStatus === 'failed' && <span className="xs" style={{ color: 'var(--warn)' }}>Metadados não lidos{c.meta?.error ? ` (${c.meta.error})` : ''}. Informe início e duração no diagnóstico.</span>}
                 <div><StatusPill status={statuses.get(c.id)!} /></div>
                 {destinationMismatch(c, p.destination) && <span className="xs" style={{ color: 'var(--warn)' }}>{destinationMismatch(c, p.destination)}</span>}
               </div>

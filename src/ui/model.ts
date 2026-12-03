@@ -53,10 +53,11 @@ export interface Clip {
 }
 
 export type ClipStatus =
-  | 'precisa-horario' | 'precisa-confirmacao' | 'sem-correspondencia' | 'cobertura-parcial'
+  | 'confirmar-horario' | 'precisa-horario' | 'precisa-confirmacao' | 'sem-correspondencia' | 'cobertura-parcial'
   | 'pronto' | 'processando' | 'gerado' | 'erro-exportacao';
 
 export const STATUS_LABEL: Record<ClipStatus, string> = {
+  'confirmar-horario': 'Horário a confirmar',
   'precisa-horario': 'Precisa de horário',
   'precisa-confirmacao': 'Precisa de confirmação',
   'sem-correspondencia': 'Sem correspondência',
@@ -68,13 +69,14 @@ export const STATUS_LABEL: Record<ClipStatus, string> = {
 };
 
 export const STATUS_TONE: Record<ClipStatus, 'warn' | 'error' | 'info' | 'success'> = {
-  'precisa-horario': 'warn', 'precisa-confirmacao': 'warn', 'sem-correspondencia': 'error', 'cobertura-parcial': 'warn',
+  'confirmar-horario': 'warn', 'precisa-horario': 'warn', 'precisa-confirmacao': 'warn', 'sem-correspondencia': 'error', 'cobertura-parcial': 'warn',
   pronto: 'info', processando: 'info', gerado: 'success', 'erro-exportacao': 'error',
 };
 
 export function clipStatus(c: Clip, cov: Coverage | null, processing: boolean, currentKey: string | null): ClipStatus {
   if (processing) return 'processando';
-  if (!c.confirmed || !c.durationS) return 'precisa-horario';
+  if (!c.confirmed) return c.candidates.length && c.durationS ? 'confirmar-horario' : 'precisa-horario';
+  if (!c.durationS) return 'precisa-horario';
   if (c.durationNeedsCheck && !c.durationChecked) return 'precisa-confirmacao';
   if (c.result && c.resultKey === currentKey) return c.result.ok ? 'gerado' : c.result.coverage.status === 'none' ? 'sem-correspondencia' : 'erro-exportacao';
   if (!cov) return 'precisa-horario';

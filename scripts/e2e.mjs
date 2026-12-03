@@ -24,6 +24,8 @@ await shot('1-arquivos');
 await page.getByRole('button', { name: 'Ver diagnóstico' }).click();
 await page.getByLabel('Confirmo o fuso em que gravei os vídeos.').check();
 await page.getByRole('button', { name: 'Sim, originais' }).click();
+await shot('2a-sugestoes');
+await page.getByRole('button', { name: 'Confirmar as sugestões' }).click();
 // confirma cada clipe com a sugestão
 const items = page.locator('.clip-item');
 const n = await items.count();

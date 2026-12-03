@@ -64,6 +64,29 @@ function buildCandidates(clip: Clip): TimeCandidate[] {
   return out;
 }
 
+/** Sugestão: primeiro candidato cujo horário cai dentro da atividade; senão o primeiro. -1 sem candidatos. */
+export function suggestedCandidate(p: Project, c: Clip): number {
+  if (!c.candidates.length) return -1;
+  if (!p.activity || !c.durationS) return 0;
+  const act = p.activity;
+  const idx = c.candidates.findIndex((cand) => {
+    const start = candidateInstant(cand, p.timeZone) - (c.deltaOverride ?? p.globalDelta) * 1000;
+    return start + c.durationS! * 1000 > act.periodStart && start < act.periodEnd;
+  });
+  return idx >= 0 ? idx : 0;
+}
+
+/** Confirma, a pedido explícito da pessoa, a sugestão de cada clipe ainda sem horário. */
+export function confirmSuggestions(p: Project): Project {
+  return { ...p, clips: p.clips.map((c) => {
+    if (c.confirmed || !c.durationS) return c;
+    const i = suggestedCandidate(p, c);
+    if (i < 0) return c;
+    const cand = c.candidates[i];
+    return { ...c, confirmed: { startMs: Math.floor(candidateInstant(cand, p.timeZone) / 1000) * 1000, timeZone: p.timeZone, source: cand.label, raw: cand.raw }, result: undefined, resultKey: undefined };
+  }) };
+}
+
 export function candidateInstant(c: TimeCandidate, tz: string): number {
   if (c.instant !== undefined) return c.instant;
   return wallClockToInstant(c.wall!, tz);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { candidateInstant, coverageOf, type StepCtx } from '../App';
+import { candidateInstant, confirmSuggestions, coverageOf, suggestedCandidate, type StepCtx } from '../App';
 import { destinationById } from '../core/destinations';
 import { SPORT_LABEL } from '../core/fit';
 import { activityWindow } from '../core/engine';
@@ -80,12 +80,22 @@ export function StepDiagnosis(props: StepCtx & { canNext: boolean }) {
         </div>
 
         <div className="stack">
+          {(() => {
+            const pending = p.clips.filter((c) => !c.confirmed && c.durationS && suggestedCandidate(p, c) >= 0);
+            if (!pending.length) return null;
+            return (
+              <Notice tone="warn" title={`${pending.length} clipe(s) com horário sugerido pelos metadados`}
+                action={<button className="btn small" onClick={() => update(confirmSuggestions)}>Confirmar as sugestões</button>}>
+                O app leu início e duração dos vídeos. Confira as sugestões abaixo (de preferência as marcadas como dentro da atividade) e confirme. Você pode alterar qualquer uma depois.
+              </Notice>
+            );
+          })()}
           <div className="clip-list" role="list">
             {p.clips.map((c) => (
               <button key={c.id} className="clip-item" aria-pressed={c.id === sel?.id} onClick={() => setSelId(c.id)} role="listitem">
                 <span className="row between"><span className="n">{c.name}</span><StatusPill status={statuses.get(c.id)!} /></span>
                 <span className="small muted num">
-                  {c.confirmed ? `Início ${fmtInstant(c.confirmed.startMs, c.confirmed.timeZone, true)}` : 'Horário a confirmar'}
+                  {c.confirmed ? `Início ${fmtInstant(c.confirmed.startMs, c.confirmed.timeZone, true)}` : suggestedCandidate(p, c) >= 0 ? `Sugerido: ${fmtInstant(candidateInstant(c.candidates[suggestedCandidate(p, c)], p.timeZone), p.timeZone, true)}` : c.metaStatus === 'failed' ? 'Metadados não lidos: informe o horário' : 'Horário a confirmar'}
                   {c.durationS ? ` · ${fmtDur(c.durationS)}` : ''}
                 </span>
               </button>
@@ -109,15 +119,7 @@ export function StepDiagnosis(props: StepCtx & { canNext: boolean }) {
 function ClipTimeEditor({ p, updateClip, clip }: StepCtx & { clip: Clip }) {
   const act = p.activity!;
   const tz = p.timeZone;
-  const initialIdx = (() => {
-    if (clip.confirmed) return -1;
-    const idx = clip.candidates.findIndex((cand) => {
-      if (!clip.durationS) return false;
-      const w = activityWindow({ startMs: candidateInstant(cand, tz), durationS: clip.durationS, deltaS: p.globalDelta });
-      return w.end > act.periodStart && w.start < act.periodEnd;
-    });
-    return idx >= 0 ? idx : clip.candidates.length ? 0 : -1;
-  })();
+  const initialIdx = clip.confirmed ? -1 : suggestedCandidate(p, clip);
   const [choice, setChoice] = useState<number>(initialIdx);
   const [manual, setManual] = useState(() => clip.confirmed ? wallToInput(instantToWallClock(clip.confirmed.startMs, tz)) : '');
   const [dur, setDur] = useState(clip.durationS ? clip.durationS.toFixed(3).replace(/\.?0+$/, '') : '');
