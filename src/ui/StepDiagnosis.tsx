@@ -5,9 +5,10 @@ import { COMMON_ZONES, fmtDateBR, fmtTimeHMS, parseDateBR, parseTimeHMS, zoneFor
 import { INDICATOR_LABEL, type DestinationId } from '../core/types';
 import { fmtDur, fmtInstant, fmtOffset, listTimeZones, parseDur, tzOffsetMinutes, wallClockToInstant } from '../core/time';
 import { NeedsPanel, Notice, Pill, StatusPill } from './common';
+import { TimeHelp } from './TimeHelp';
 import { destinationMismatch, isTimed, originLabel, type Clip } from './model';
 import {
-  applyDraft, applyZoneToPending, coverageOf, editorBase, editorSig, initialDraft, isBlocked, liveDraft, missingWords, needsOnlyZone,
+  applyDraft, applyZoneToPending, coverageOf, editorBase, editorSig, initialDraft, isBlocked, liveDraft, needsOnlyZone, pendingText,
   type DraftField, type StepCtx, type TimeDraft,
 } from './project';
 
@@ -123,7 +124,11 @@ export function StepDiagnosis(props: StepCtx & { onFit: (f: File) => void }) {
                 <label className="field" style={{ flex: 1, minWidth: 220 }}>Fuso da gravação
                   <ZoneSelect value={bulkTz} onChange={setBulkTz} at={refInstant(p, onlyZone[0])} />
                 </label>
-                <button className="btn" disabled={!bulkTz} onClick={() => update((x) => applyZoneToPending(x, bulkTz))}>Aplicar</button>
+                <button className="btn" disabled={!bulkTz} onClick={() => {
+                  const r = applyZoneToPending(p, bulkTz, props.drafts);
+                  update(() => r.p);
+                  for (const id of Object.keys(props.drafts)) if (!(id in r.drafts)) props.setDraft(id, null);
+                }}>Aplicar</button>
               </div>
               {act && actZone && !bulkTz && (
                 <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => setBulkTz(actZone)}>
@@ -137,7 +142,7 @@ export function StepDiagnosis(props: StepCtx & { onFit: (f: File) => void }) {
               <button key={c.id} className="clip-item" aria-pressed={c.id === sel?.id} onClick={() => update((x) => ({ ...x, focusClipId: c.id }))} role="listitem">
                 <span className="row between"><span className="n">{c.name}</span><StatusPill status={statuses.get(c.id)!} /></span>
                 <span className="small muted num">
-                  {c.confirmed ? `${fmtInstant(c.confirmed.startMs, c.confirmed.timeZone, true)} (${fmtOffset(tzOffsetMinutes(c.confirmed.timeZone, c.confirmed.startMs))})` : c.pending?.date && c.pending.time ? `Lido: ${fmtDateBR(c.pending.date)} ${fmtTimeHMS(c.pending.time)} · falta ${missingWords(c)}` : c.metaStatus === 'reading' ? 'Lendo metadados…' : `Falta ${missingWords(c)}`}
+                  {c.confirmed && !c.editing ? `${fmtInstant(c.confirmed.startMs, c.confirmed.timeZone, true)} (${fmtOffset(tzOffsetMinutes(c.confirmed.timeZone, c.confirmed.startMs))})` : c.pending?.date && c.pending.time && !c.editing ? `Lido do arquivo: ${fmtDateBR(c.pending.date)} ${fmtTimeHMS(c.pending.time)} · ${pendingText(c)}` : pendingText(c).replace(/^./, (m) => m.toUpperCase())}
                   {c.durationS ? ` · ${fmtDur(c.durationS)}` : ''}
                 </span>
               </button>
@@ -170,8 +175,12 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
   const [open, setOpen] = useState<Partial<Record<DraftField, boolean>>>({});
   const [err, setErr] = useState<string | null>(null);
 
-  const showField = (k: DraftField) => editing || needs.has(k) || !!open[k]
-    || (k === 'tz' && !base.tz) || (k === 'date' && !base.date) || (k === 'time' && !base.time) || (k === 'duration' && !clip.durationS);
+  // data, horário e fuso ficam sempre editáveis; só a duração lida aparece como valor com "Alterar"
+  const showField = (k: DraftField) => k !== 'duration' || editing || needs.has(k) || !!open[k] || !clip.durationS;
+  const review = !editing && !!pend?.review;
+  const mark = (k: 'date' | 'time' | 'tz') => (review && k !== 'tz' ? 'confira no app da câmera'
+    : needs.has(k) || (k === 'tz' ? !base.tz : k === 'date' ? !base.date : !base.time) ? 'necessário'
+    : editing ? '' : 'lido do arquivo');
   const cov = coverageOf(p, clip);
   const needsInput = !clip.confirmed || !clip.durationS;
 
@@ -215,7 +224,7 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
           </tbody></table>
           {cov?.status === 'none' && <Notice tone="error" title="Este clipe está fora da atividade.">Este vídeo está fora do período registrado. Revise o horário ou selecione outra atividade.</Notice>}
           {cov?.status === 'partial' && <Notice tone="warn" title="Cobertura parcial">Há dados de {fmtDur(cov.coveredFromS)} a {fmtDur(cov.coveredToS)} deste vídeo. Confira na sincronização.</Notice>}
-          <div className="row"><button className="btn small" onClick={() => updateClip(clip.id, (c) => ({ ...c, editing: true }))}>Editar horário</button></div>
+          <div className="row"><button className="btn small" onClick={() => updateClip(clip.id, (c) => ({ ...c, editing: true }))}>Alterar data ou horário</button></div>
         </div>
       ) : (
         <div className="stack">
@@ -224,20 +233,20 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
               {pend.reason}
             </Notice>
           )}
-          {editing && <Notice tone="info" title="Editando o horário">O valor lido dos metadados fica guardado. A geração deste clipe fica suspensa até você aplicar ou cancelar.</Notice>}
+          {editing && <Notice tone="info" title="Alterando data ou horário">O valor lido do arquivo fica guardado. A geração deste clipe fica suspensa até você aplicar ou cancelar.</Notice>}
           {clip.ext === 'insv' && needsInput && <p className="small muted">INSV sem leitura automática: informe o início e a duração exibidos no editor Insta360; você pode gerar o FIT sem reproduzir este arquivo aqui.</p>}
 
           <div className="grid-2" style={{ gap: 12 }}>
-            <FieldOrValue label="Data original do vídeo" show={showField('date')} required={needs.has('date')} value={base.date ? fmtDateBR(base.date) : ''} onOpen={() => setOpen((o) => ({ ...o, date: true }))}>
-              <input type="text" inputMode="numeric" value={d.date} onChange={(e) => set({ date: maskDate(e.target.value) })} placeholder="DD/MM/AAAA" />
+            <FieldOrValue label="Dia da gravação (data)" note={mark('date')} show value="" onOpen={() => undefined}>
+              <input type="text" inputMode="numeric" value={d.date} onChange={(e) => set({ date: maskDate(e.target.value) })} placeholder="DD/MM/AAAA" aria-label="Dia da gravação, DD/MM/AAAA" />
             </FieldOrValue>
-            <FieldOrValue label="Horário original de início do vídeo" show={showField('time')} required={needs.has('time')} value={base.time ? fmtTimeHMS(base.time) : ''} onOpen={() => setOpen((o) => ({ ...o, time: true }))}>
-              <input type="text" inputMode="numeric" value={d.time} onChange={(e) => set({ time: maskTime(e.target.value) })} placeholder="HH:MM:SS (ex.: 11:41:26)" />
+            <FieldOrValue label="Horário de início da gravação" note={mark('time')} show value="" onOpen={() => undefined}>
+              <input type="text" inputMode="numeric" value={d.time} onChange={(e) => set({ time: maskTime(e.target.value) })} placeholder="HH:MM:SS (ex.: 11:41:26)" aria-label="Horário de início, HH:MM:SS" />
             </FieldOrValue>
-            <FieldOrValue label="Fuso da gravação" show={showField('tz')} required={needs.has('tz')} value={base.tz} onOpen={() => setOpen((o) => ({ ...o, tz: true }))}>
+            <FieldOrValue label="Fuso da gravação" note={mark('tz')} show value="" onOpen={() => undefined}>
               <ZoneSelect value={d.tz} onChange={(v) => set({ tz: v })} at={at} />
             </FieldOrValue>
-            <FieldOrValue label="Duração do vídeo" show={showField('duration')} required={!clip.durationS} value={clip.durationS ? fmtDur(clip.durationS) : ''} onOpen={() => setOpen((o) => ({ ...o, duration: true }))}>
+            <FieldOrValue label="Duração do vídeo" note={!clip.durationS ? 'necessário' : ''} show={showField('duration')} value={clip.durationS ? fmtDur(clip.durationS) : ''} onOpen={() => setOpen((o) => ({ ...o, duration: true }))}>
               <input type="text" inputMode="decimal" value={d.dur} onChange={(e) => set({ dur: e.target.value })} placeholder="mm:ss ou segundos" />
             </FieldOrValue>
           </div>
@@ -245,7 +254,7 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
             <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => set({ tz: zoneForOffset(act.localOffsetMin!, act.sessionStart) })}>Usar o fuso registrado na atividade ({fmtOffset(act.localOffsetMin)})</button>
           )}
           {endPreview && <span className="small num">Fim calculado: {fmtInstant(endPreview.end, d.tz, true)} · início em {endPreview.utc}</span>}
-          <p className="xs muted">Consulte a data e o horário de início nas informações do vídeo original, na câmera ou no editor. Não use a data de cópia ou exportação. Não é necessário enviar um print.</p>
+          <TimeHelp defaultOpen={!editing && !!pend && (pend.review || pend.needs.includes('date'))} />
           {err && <Notice tone="error" title={err} />}
           <div className="row">
             <button className="btn" onClick={apply}>Aplicar horário</button>
@@ -257,11 +266,12 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
   );
 }
 
-function FieldOrValue({ label, show, required, value, onOpen, children }: { label: string; show: boolean; required: boolean; value: string; onOpen: () => void; children: React.ReactNode }) {
+function FieldOrValue({ label, show, note, value, onOpen, children }: { label: string; show: boolean; note: string; value: string; onOpen: () => void; children: React.ReactNode }) {
   if (show) {
+    const strong = note === 'necessário' || note.startsWith('confira');
     return (
       <label className="field">
-        <span>{label}{required && <span style={{ color: 'var(--warn)', fontWeight: 600 }}> · necessário</span>}</span>
+        <span>{label}{note && <span style={{ color: strong ? 'var(--warn)' : 'var(--text-2)', fontWeight: strong ? 600 : 400 }}> · {note}</span>}</span>
         {children}
       </label>
     );
@@ -272,7 +282,7 @@ function FieldOrValue({ label, show, required, value, onOpen, children }: { labe
       <div className="row" style={{ minHeight: 44 }}>
         <span className="num" style={{ fontWeight: 600 }}>{value}</span>
         <Pill tone="neutral">lido</Pill>
-        <button type="button" className="btn small ghost" onClick={onOpen}>Alterar</button>
+        <button type="button" className="btn small" onClick={onOpen}>Alterar</button>
       </div>
     </div>
   );

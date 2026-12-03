@@ -38,9 +38,26 @@ await page.selectOption('#dest-select', 'mimo');
 await page.locator('#sec-activity input[type=file]').setInputFiles(`${S}/Zepp20261128114129.fit`);
 await page.waitForSelector('#sec-activity >> text=Zepp20261128114129.fit');
 await needs.getByRole('button', { name: 'Sim, originais' }).click();
+// o horário lido fica editável; trocar e depois aplicar o fuso em lote mantém o que foi digitado
+await page.locator('.clip-item', { hasText: 'DJI_20261128121500_0002' }).click();
+await page.getByPlaceholder(/HH:MM:SS/).fill('121505');
 // só o fuso falta nos clipes DJI (metadado = nome do arquivo)
 await page.getByRole('button', { name: /Usar o fuso registrado na atividade/ }).first().click();
 await page.getByRole('button', { name: 'Aplicar', exact: true }).click();
+await must(page.locator('.clip-item', { hasText: 'DJI_20261128121500_0002' }).innerText().then((t) => t.includes('12:15:05')), 'horário trocado mantido no lote');
+// cópia da galeria: data do arquivo é só sugestão, com a orientação aberta
+await page.locator('.clip-item', { hasText: '20261128_120000.mp4' }).click();
+await page.getByText('Confira o início deste vídeo.').waitFor();
+await must(page.locator('#clip-editor .phone-shot').count().then((n) => n === 2), 'ilustrações abertas');
+await must(page.locator('#clip-editor').innerText().then((t) => t.includes('não na galeria do celular')), 'instrução da galeria');
+await shot('2c-galeria');
+await page.locator('#clip-editor').getByRole('button', { name: /Usar o fuso registrado na atividade/ }).click();
+await page.getByRole('button', { name: 'Aplicar horário' }).click();
+// clipe já resolvido: o dia continua editável
+await page.locator('.clip-item', { hasText: 'DJI_20261128114126_0001' }).click();
+await page.getByRole('button', { name: 'Alterar data ou horário' }).click();
+await must(page.getByPlaceholder('DD/MM/AAAA').inputValue().then((v) => v === '28/11/2026'), 'dia editável no clipe resolvido');
+await page.getByRole('button', { name: 'Cancelar' }).click();
 // clipe sem metadados: data, horário, fuso e duração, sem clicar em Aplicar horário
 await page.locator('.clip-item', { hasText: 'clipe_celular' }).click();
 await page.getByPlaceholder('DD/MM/AAAA').fill('28112026');

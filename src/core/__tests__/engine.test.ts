@@ -207,6 +207,16 @@ describe('início original do vídeo (RF05 v1.2)', () => {
     const r = resolveStart(undefined, undefined);
     expect(r.kind === 'partial' && r.needs).toEqual(['date', 'time', 'tz']);
   });
+  it('arquivo sem nome original da câmera (cópia da galeria) vira sugestão a conferir, não "só o fuso"', () => {
+    const r = resolveStart(meta(Date.UTC(2026, 11, 3, 18, 5, 12)), undefined);
+    expect(r.kind).toBe('partial');
+    if (r.kind === 'partial') {
+      expect(r.review).toBe(true);
+      expect(r.needs).toEqual(['date', 'time', 'tz']);
+      expect(r.date).toEqual({ y: 2026, mo: 12, d: 3 });
+      expect(r.reason).toMatch(/app da câmera/);
+    }
+  });
   it('divergência entre metadado e nome exige revisão', () => {
     const r = resolveStart(meta(Date.UTC(2026, 10, 28, 11, 52, 3)), w);
     expect(r.kind === 'partial' && r.review).toBe(true);

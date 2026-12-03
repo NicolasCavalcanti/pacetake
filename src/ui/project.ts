@@ -51,18 +51,30 @@ export function applyResolution(c: Clip, r: StartResolution): Clip {
     pending: { date: r.date, time: r.time, needs: r.needs, reason: r.reason, review: r.review, source: r.source, raw: r.raw } };
 }
 
-/** Completa o fuso dos clipes que só aguardam essa informação (CA27). */
-export function applyZoneToPending(p: Project, tz: string): Project {
-  return { ...p, clips: p.clips.map((c) => {
-    const q = c.pending;
-    if (c.confirmed || !q || q.review || !q.date || !q.time || q.needs.some((n) => n !== 'tz')) return c;
-    const startMs = wallClockToInstant({ ...q.date, ...q.time }, tz);
+export const needsOnlyZone = (c: Clip) => !c.confirmed && !!c.pending && !c.pending.review && !!c.pending.date && !!c.pending.time && c.pending.needs.every((n) => n === 'tz');
+
+/**
+ * Completa o fuso dos clipes que só aguardam essa informação (CA27).
+ * Se a pessoa já trocou a data ou o horário de um desses clipes, vale o que ela digitou.
+ */
+export function applyZoneToPending(p: Project, tz: string, drafts: Drafts = {}): { p: Project; drafts: Drafts } {
+  const rest: Drafts = { ...drafts };
+  const clips = p.clips.map((c): Clip => {
+    if (!needsOnlyZone(c)) return c;
+    const d = liveDraft(c, drafts);
+    if (d) {
+      const r = applyDraft(c, { ...d, tz: d.tz || tz });
+      if (!r.ok) return c; // o que foi digitado continua no formulário para corrigir
+      delete rest[c.id];
+      return r.clip;
+    }
+    const q = c.pending!;
+    const startMs = wallClockToInstant({ ...q.date!, ...q.time! }, tz);
     return { ...c, pending: null, result: undefined, resultKey: undefined,
       confirmed: { startMs, timeZone: tz, source: q.source, raw: q.raw, fields: { date: 'auto', time: 'auto', tz: 'manual' } } };
-  }) };
+  });
+  return { p: { ...p, clips }, drafts: rest };
 }
-
-export const needsOnlyZone = (c: Clip) => !c.confirmed && !!c.pending && !c.pending.review && !!c.pending.date && !!c.pending.time && c.pending.needs.every((n) => n === 'tz');
 
 // --- Rascunho do formulário de horário ----------------------------------------------------
 // O que a pessoa digita fica guardado por clipe: não se perde ao trocar de clipe e vale ao continuar.
@@ -167,6 +179,14 @@ export function missingWords(c: Clip): string {
   return joinPt(n.map((k) => FIELD_WORD[k]));
 }
 
+/** Situação curta de um clipe ainda sem início aplicado. */
+export function pendingText(c: Clip): string {
+  if (c.metaStatus === 'reading') return 'lendo os metadados…';
+  if (c.editing) return 'edição de horário em andamento';
+  if (!c.confirmed && c.pending?.review) return `confira a data e o horário no app da câmera${c.durationS ? '' : ' e informe a duração'}`;
+  return `falta ${missingWords(c)}`;
+}
+
 function activityNeed(p: Project, blocking: boolean, later: boolean): Need | null {
   if (p.activity) return null;
   if (p.fitLoading) return { key: 'fit', blocking, text: 'Lendo a atividade FIT. Aguarde alguns segundos.' };
@@ -189,10 +209,7 @@ function untimedNeeds(q: Project, drafts: Drafts, blocking: boolean, suffix: str
   for (const c of untimed.slice(0, MAX_LISTED)) {
     const d = liveDraft(c, drafts);
     const bad = d ? applyDraft(c, d) : null;
-    const what = c.metaStatus === 'reading' ? 'lendo os metadados…'
-      : bad && !bad.ok ? `o horário digitado ainda não vale (${bad.error.replace(/\.$/, '')}).`
-      : c.editing ? 'edição de horário em andamento.'
-      : `falta ${missingWords(c)}.`;
+    const what = bad && !bad.ok ? `o horário digitado ainda não vale (${bad.error.replace(/\.$/, '')}).` : `${pendingText(c)}.`;
     out.push({ key: `clip-${c.id}`, blocking, text: `${c.name}: ${what}${suffix}`,
       action: c.metaStatus === 'reading' ? undefined : { label: 'Informar', run: { kind: 'clip', clipId: c.id } } });
   }

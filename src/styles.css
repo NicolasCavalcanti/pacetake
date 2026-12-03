@@ -191,6 +191,10 @@ video.preview { width: 100%; max-height: 260px; background: #000; border-radius:
 @keyframes needs-pulse { 50% { transform: translateX(4px); } }
 @media (prefers-reduced-motion: reduce) { .needs.attempted { animation: none; } }
 [id^='sec-'], #clip-editor, #next-needs { scroll-margin: 16px; }
+.time-help { border-radius: var(--r-md); padding: 12px 14px; background: var(--info-soft); border-left: 4px solid var(--activity); display: grid; gap: 6px; }
+.help-shots { display: flex; gap: 16px; flex-wrap: wrap; }
+.help-shots figure { margin: 0; width: 180px; display: grid; gap: 6px; align-content: start; }
+.phone-shot { width: 180px; height: auto; display: block; font-family: var(--font-ui); }
 footer.app-foot { text-align: center; color: var(--text-2); font-size: 13px; margin-top: 16px; }
 
 @media (max-width: 860px) {

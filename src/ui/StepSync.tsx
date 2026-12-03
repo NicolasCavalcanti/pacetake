@@ -213,7 +213,7 @@ function ClipSync({ p, update, updateClip, setStep, clip, cov }: StepCtx & { cli
         </div>
         <div className="stack-sm" style={{ justifyItems: 'end' }}>
           <span className="small muted num">Início {fmtInstant(C, tz, true)} · janela na atividade {fmtInstant(w.start, tz)} – {fmtInstant(w.end, tz)}</span>
-          <button className="btn small" onClick={() => { update((x) => ({ ...x, focusClipId: clip.id, clips: x.clips.map((c) => (c.id === clip.id ? { ...c, editing: true } : c)) })); setStep(1); }}>Editar horário</button>
+          <button className="btn small" onClick={() => { update((x) => ({ ...x, focusClipId: clip.id, clips: x.clips.map((c) => (c.id === clip.id ? { ...c, editing: true } : c)) })); setStep(1); }}>Alterar data ou horário</button>
         </div>
       </div>
 

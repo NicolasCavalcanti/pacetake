@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { MAX_CLIPS, missingWords, type StepCtx } from './project';
+import { TimeHelp } from './TimeHelp';
 import { DESTINATIONS } from '../core/destinations';
 import { SPORT_LABEL } from '../core/fit';
 import { fmtDur, fmtInstant, fmtOffset, tzOffsetMinutes, listTimeZones, parseDur, parseInputWall, wallClockToInstant } from '../core/time';
@@ -125,7 +126,7 @@ export function StepFiles(props: Props) {
           </button>
           {showManual && (
             <div className="card soft stack">
-              <p className="small muted">Use os horários mostrados no editor (Mimo ou Insta360) ou nas informações do arquivo.</p>
+              <TimeHelp defaultOpen />
               <label className="field">Nome do clipe<input type="text" value={mName} onChange={(e) => setMName(e.target.value)} placeholder="Ex.: Trilha_01" /></label>
               <div className="grid-2" style={{ gap: 12 }}>
                 <label className="field">Início (data e hora)<input type="datetime-local" step={1} value={mStart} onChange={(e) => setMStart(e.target.value)} /></label>
@@ -158,10 +159,13 @@ export function StepFiles(props: Props) {
                 {c.metaStatus !== 'reading' && (!c.confirmed || !c.durationS) && (
                   <div className="row" style={{ gap: 8 }}>
                     <span className="xs" style={{ color: 'var(--warn)', flex: '1 1 200px' }}>
-                      {!c.confirmed && c.pending?.date && c.pending.time ? `Lido ${String(c.pending.date.d).padStart(2, '0')}/${String(c.pending.date.mo).padStart(2, '0')}/${c.pending.date.y} ${[c.pending.time.h, c.pending.time.mi, c.pending.time.s].map((n) => String(n).padStart(2, '0')).join(':')}. ` : ''}
-                      Falta {missingWords(c)}: você informa no diagnóstico, a próxima etapa.{c.metaStatus === 'failed' && c.meta?.error ? ` (${c.meta.error})` : ''}
+                      {!c.confirmed && c.pending?.date && c.pending.time ? `Lido do arquivo: ${String(c.pending.date.d).padStart(2, '0')}/${String(c.pending.date.mo).padStart(2, '0')}/${c.pending.date.y} ${[c.pending.time.h, c.pending.time.mi, c.pending.time.s].map((n) => String(n).padStart(2, '0')).join(':')}. ` : ''}
+                      {!c.confirmed && c.pending?.review
+                        ? 'Pode ser a data da cópia: confira o dia e o horário no app da câmera, no diagnóstico.'
+                        : `Falta ${missingWords(c)}: você informa no diagnóstico, a próxima etapa.`}
+                      {c.metaStatus === 'failed' && c.meta?.error ? ` (${c.meta.error})` : ''}
                     </span>
-                    <button className="btn small" onClick={() => props.runAction({ kind: 'clip', clipId: c.id })}>Informar agora</button>
+                    <button className="btn small" onClick={() => props.runAction({ kind: 'clip', clipId: c.id })}>{!c.confirmed && c.pending?.review ? 'Conferir agora' : 'Informar agora'}</button>
                   </div>
                 )}
                 <div><StatusPill status={statuses.get(c.id)!} /></div>

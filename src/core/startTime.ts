@@ -69,8 +69,11 @@ export function resolveStart(meta: Mp4Meta | undefined, nameWall: WallClock | un
       raw: `${fmtRaw(mv)} (creation_time); ${fmtRaw(nameOk)} (nome do arquivo)` };
   }
   if (mv) {
-    return { kind: 'partial', ...split(mv), needs: ['tz'], review: false, source: 'Metadados do vídeo',
-      reason: 'Data e horário lidos; falta saber a referência (UTC ou o fuso da câmera).', raw: `${fmtRaw(mv)} (creation_time)` };
+    // sem o nome original da câmera, o arquivo pode ser uma cópia salva pela galeria ou exportada
+    // por um app: a data gravada nele pode ser a da cópia. Vira sugestão a conferir, nunca "só o fuso".
+    return { kind: 'partial', ...split(mv), needs: ['date', 'time', 'tz'], review: true, source: 'Metadados do arquivo (a conferir)',
+      reason: 'Este arquivo não tem o nome original da câmera: pode ser uma cópia salva pela galeria ou exportada por um app, e a data dele pode ser a da cópia. Confira a data e o horário no app da câmera.',
+      raw: `${fmtRaw(mv)} (creation_time, arquivo sem nome original)` };
   }
   if (nameOk) {
     return { kind: 'partial', ...split(nameOk), needs: ['tz'], review: false, source: 'Nome do arquivo',

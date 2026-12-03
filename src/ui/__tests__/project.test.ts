@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { analyzeFit } from '../../core/fit';
 import { makeActivityFit } from '../../core/__tests__/fixtures';
 import type { Clip } from '../model';
-import { emptyProject, initialDraft, isBlocked, leaveDiagnosis, needsFor, reachableStep, type Drafts, type Project } from '../project';
+import { applyZoneToPending, emptyProject, initialDraft, isBlocked, leaveDiagnosis, needsFor, pendingText, reachableStep, type Drafts, type Project } from '../project';
 
 const T0 = Date.parse('2026-11-28T14:41:29Z'); // 11:41:29 em São Paulo
 const activity = () => {
@@ -97,5 +97,33 @@ describe('resultado: cobertura parcial pede autorização com um botão', () => 
   it('clipe fora da atividade oferece revisar o horário', () => {
     const p = project({ destination: 'mimo', activity: activity(), footageOk: true, clips: [timed({ confirmed: { startMs: T0 + 86400000, timeZone: 'America/Sao_Paulo', source: 'x', fields: { date: 'auto', time: 'auto', tz: 'auto' } } })] });
     expect(needsFor(3, p)[0]).toMatchObject({ blocking: true, action: { run: { kind: 'revise', clipId: 'c1' } } });
+  });
+});
+
+describe('trocar o dia no diagnóstico', () => {
+  const onlyZone = (id: string, d: number): Clip => clip({
+    id, name: `DJI_202611${d}114126_0001_D.MP4`, durationS: 60, metaStatus: 'ok',
+    pending: { date: { y: 2026, mo: 11, d }, time: { h: 11, mi: 41, s: 26 }, needs: ['tz'], reason: 'falta o fuso', review: false, source: 'Metadados' },
+  });
+  it('aplicar o fuso em lote mantém o dia que a pessoa trocou', () => {
+    const p = project({ clips: [onlyZone('a', 28), onlyZone('b', 28)] });
+    const drafts: Drafts = { b: { ...initialDraft(p.clips[1]), date: '29/11/2026' } };
+    const out = applyZoneToPending(p, 'America/Sao_Paulo', drafts);
+    expect(out.p.clips[0].confirmed?.startMs).toBe(Date.parse('2026-11-28T14:41:26Z'));
+    expect(out.p.clips[1].confirmed?.startMs).toBe(Date.parse('2026-11-29T14:41:26Z'));
+    expect(out.p.clips[1].confirmed?.fields).toEqual({ date: 'manual', time: 'auto', tz: 'manual' });
+    expect(out.drafts).toEqual({});
+  });
+  it('dia digitado pela metade não se perde ao aplicar o fuso em lote', () => {
+    const p = project({ clips: [onlyZone('a', 28)] });
+    const drafts: Drafts = { a: { ...initialDraft(p.clips[0]), date: '29/11/20' } };
+    const out = applyZoneToPending(p, 'America/Sao_Paulo', drafts);
+    expect(out.p.clips[0].confirmed).toBeNull();
+    expect(out.drafts.a.date).toBe('29/11/20');
+  });
+  it('cópia da galeria pede conferência no app da câmera', () => {
+    const c = clip({ pending: { date: { y: 2026, mo: 12, d: 3 }, time: { h: 18, mi: 5, s: 12 }, needs: ['date', 'time', 'tz'], reason: 'cópia', review: true, source: 'x' }, durationS: 60 });
+    expect(pendingText(c)).toBe('confira a data e o horário no app da câmera');
+    expect(needsFor(2, project({ clips: [c] })).find((n) => n.key === 'clip-c1')?.text).toBe('clipe_celular.mp4: confira a data e o horário no app da câmera.');
   });
 });
