@@ -1,0 +1,52 @@
+# PaceTake
+
+**Sua atividade, no tempo do vídeo.** Sincronização de dados para vídeos esportivos.
+
+App web (MVP, P0) que transforma uma atividade FIT em um arquivo FIT derivado por gravação de vídeo,
+já com o ajuste de horário aplicado, para uso no **DJI Mimo**, no **Insta360 App** ou no **Insta360 Studio**.
+Todo o processamento acontece no navegador: nenhum arquivo, rota ou horário é enviado.
+
+## Fluxo
+
+1. **Arquivos** — destino, FIT da atividade, vídeos (MP4, MOV, INSV; LRV/LRF são agrupados) ou cadastro manual.
+2. **Diagnóstico** — período, pausas, intervalos sem amostras, indicadores; fuso; confirmação de vídeo original;
+   confirmação do início (metadado UTC, metadado como horário local, nome do arquivo ou manual) e da duração.
+3. **Sincronização** — linha do tempo, ajuste global Δ, exceção por clipe, conferência de um acontecimento
+   (prévia de vídeo opcional), cobertura e consentimento para arquivo parcial.
+4. **Resultado** — geração em Web Worker com cancelamento, validação interna, FIT individual, ZIP com relatório
+   e manifesto, instruções por destino e retorno opcional (local, sem envio).
+
+## Convenção de ajuste (RN03)
+
+Δ = horário da câmera − horário da atividade, no mesmo acontecimento. Janela no FIT: `[C − Δ, C + D − Δ)`.
+Horário no derivado: `t + Δ`. A geração parte sempre do FIT original, então trocar o destino e gerar de novo
+nunca aplica o ajuste duas vezes. Para o Insta360 Studio (sem correção de horário própria) o arquivo já chega ajustado.
+
+## Desenvolvimento
+
+```bash
+npm install
+npm run dev            # servidor local
+npm test               # testes do motor (cenários CA01–CA17 aplicáveis, MP4, agrupamento, fusos)
+npm run build          # build estático em dist/
+npm run build:single   # um único index.html em dist-single/ (abre direto no navegador, inclusive offline)
+```
+
+Teste ponta a ponta (Chrome instalado): `SAMPLES_DIR=/tmp/samples npx vitest run scripts/make-samples.test.ts`
+e depois `SAMPLES_DIR=/tmp/samples node scripts/e2e.mjs`.
+
+## Estrutura
+
+- `src/core/fit.ts` — leitura e diagnóstico do FIT (Garmin FIT JavaScript SDK).
+- `src/core/engine.ts` — janela, cobertura, temporizador, geração do derivado e validação.
+- `src/core/mp4.ts` — leitura progressiva de metadados MP4/MOV/INSV por `Blob.slice`.
+- `src/core/naming.ts` — reconhecimento de nomes DJI/Insta360 e agrupamento de lentes e prévias.
+- `src/core/destinations.ts` — perfis dos destinos (indicadores esperados, instruções, observações).
+- `src/core/report.ts` — relatório legível.
+- `src/ui/*` — interface em 4 etapas com a identidade PaceTake (tokens em `src/styles.css`).
+
+## Pendências de homologação
+
+O app ainda não foi testado nos editores. A compatibilidade efetiva (importação, indicadores no tempo certo,
+comportamento com cobertura parcial, leitura de INSV e referência temporal usada pela Insta360) precisa ser
+confirmada com arquivos reais, conforme a definição de pronto da especificação.

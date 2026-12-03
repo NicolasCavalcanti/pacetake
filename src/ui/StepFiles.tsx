@@ -1,0 +1,166 @@
+import { useRef, useState } from 'react';
+import type { StepCtx } from '../App';
+import { MAX_CLIPS } from '../App';
+import { DESTINATIONS } from '../core/destinations';
+import { SPORT_LABEL } from '../core/fit';
+import { fmtDur, fmtInstant, listTimeZones, parseDur, parseInputWall, wallClockToInstant } from '../core/time';
+import { Notice, Pill, StatusPill } from './common';
+import { destinationMismatch } from './model';
+
+interface Props extends StepCtx {
+  onFit: (f: File) => void;
+  pendingFit: File | null;
+  confirmFit: () => void;
+  cancelFit: () => void;
+  onVideos: (f: File[]) => void;
+  onManual: (name: string, startMs: number, tz: string, durationS: number, raw: string) => void;
+  onRemove: (id: string) => void;
+  canNext: boolean;
+}
+
+function Drop({ id, accept, multiple, title, hint, onFiles }: { id: string; accept: string; multiple?: boolean; title: string; hint: string; onFiles: (f: File[]) => void }) {
+  const [over, setOver] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className={`drop ${over ? 'over' : ''}`}
+      onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); onFiles([...e.dataTransfer.files]); }}>
+      <input ref={input} id={id} type="file" accept={accept} multiple={multiple} onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <strong>{title}</strong>
+      <span className="small muted">{hint}</span>
+      <label htmlFor={id} className="btn" style={{ marginTop: 4 }} tabIndex={-1}>Selecionar arquivos</label>
+    </div>
+  );
+}
+
+export function StepFiles(props: Props) {
+  const { p, update, statuses, notice, setNotice } = props;
+  const act = p.activity;
+  const [showManual, setShowManual] = useState(false);
+  const [mName, setMName] = useState('');
+  const [mStart, setMStart] = useState('');
+  const [mTz, setMTz] = useState(p.timeZone);
+  const [mDur, setMDur] = useState('');
+  const [mErr, setMErr] = useState<string | null>(null);
+  const zones = listTimeZones();
+
+  const submitManual = () => {
+    const w = parseInputWall(mStart);
+    const d = parseDur(mDur);
+    if (!mName.trim()) return setMErr('Dê um nome ao clipe.');
+    if (!w) return setMErr('Informe data e hora de início (dia, mês, ano, hora, minuto e segundo).');
+    if (d === null || d <= 0) return setMErr('Informe uma duração positiva, por exemplo 30:21.');
+    setMErr(null);
+    props.onManual(mName.trim(), wallClockToInstant(w, mTz), mTz, d, `${mStart} ${mTz}`);
+    setMName(''); setMStart(''); setMDur(''); setShowManual(false);
+  };
+
+  const mPreviewEnd = (() => {
+    const w = parseInputWall(mStart); const d = parseDur(mDur);
+    if (!w || d === null || d <= 0) return null;
+    return fmtInstant(wallClockToInstant(w, mTz) + d * 1000, mTz, true);
+  })();
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Junte atividade e vídeo.</h1>
+          <p className="lead">Escolha seus arquivos e o destino em que vai usar os dados. Nada é enviado: tudo fica neste dispositivo.</p>
+        </div>
+      </div>
+
+      <section className="stack" aria-labelledby="dest-h">
+        <h3 id="dest-h">Onde você vai usar os dados?</h3>
+        <div className="dest-grid" role="radiogroup" aria-labelledby="dest-h">
+          {DESTINATIONS.map((d) => (
+            <button key={d.id} className="dest" role="radio" aria-checked={p.destination === d.id}
+              onClick={() => update((x) => ({ ...x, destination: d.id }))}>
+              <span className="row between"><span className="t">{d.label}</span><Pill tone="neutral">{d.platform}</Pill></span>
+              <span className="small muted">{d.summary}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <div className="grid-2">
+        <section className="stack" aria-labelledby="fit-h">
+          <div className="row between"><h3 id="fit-h"><span className="kind activity">Atividade FIT</span></h3></div>
+          {!act && !p.fitLoading && <Drop id="fit-in" accept=".fit,.FIT" title="Arraste o arquivo .fit da atividade" hint="Um treino de corrida, caminhada ou ciclismo, com uma sessão. Até 10 MiB." onFiles={(f) => f[0] && props.onFit(f[0])} />}
+          {p.fitLoading && <Notice tone="info" title="Lendo a atividade…">Conferindo estrutura, sessão e registros.</Notice>}
+          {p.fitError && <Notice tone="error" title="Não foi possível usar este arquivo.">{p.fitError.message}{p.fitError.detail && <div className="xs muted">Detalhe: {p.fitError.detail}</div>}</Notice>}
+          {act && (
+            <div className="file-card activity">
+              <span className="kind activity">Atividade FIT</span>
+              <span className="name">{act.fileName}</span>
+              <span className="small muted num">
+                {SPORT_LABEL[act.sport] ?? act.sport} · {fmtDur(act.elapsedS, true)}{act.totalDistanceM ? ` · ${(act.totalDistanceM / 1000).toFixed(2).replace('.', ',')} km` : ''} · {fmtInstant(act.sessionStart, p.timeZone, true)}
+              </span>
+              <div className="row" style={{ marginTop: 8 }}>
+                <label htmlFor="fit-swap" className="btn small">Trocar FIT</label>
+                <input id="fit-swap" className="sr-only" type="file" accept=".fit,.FIT" onChange={(e) => { const f = e.target.files?.[0]; if (f) props.onFit(f); e.target.value = ''; }} />
+              </div>
+            </div>
+          )}
+          {props.pendingFit && (
+            <Notice tone="warn" title="Trocar a atividade?" action={<><button className="btn small" onClick={props.confirmFit}>Trocar e limpar ajustes</button><button className="btn small ghost" onClick={props.cancelFit}>Manter a atual</button></>}>
+              Ao usar {props.pendingFit.name}, os ajustes e os arquivos gerados serão descartados. Os horários confirmados dos clipes continuam.
+            </Notice>
+          )}
+        </section>
+
+        <section className="stack" aria-labelledby="vid-h">
+          <h3 id="vid-h"><span className="kind video">Clipes de vídeo</span></h3>
+          <Drop id="vid-in" accept=".mp4,.MP4,.mov,.MOV,.insv,.INSV,.lrv,.LRV,.lrf,.LRF,video/*" multiple title="Arraste os vídeos originais"
+            hint={`MP4 (DJI, Insta360 plano) ou INSV (Insta360 360°). Até ${MAX_CLIPS} gravações. O app lê só os metadados.`} onFiles={props.onVideos} />
+          <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => setShowManual((v) => !v)} aria-expanded={showManual}>
+            {showManual ? 'Fechar cadastro manual' : '+ Cadastrar clipe sem o arquivo'}
+          </button>
+          {showManual && (
+            <div className="card soft stack">
+              <p className="small muted">Use os horários mostrados no editor (Mimo ou Insta360) ou nas informações do arquivo.</p>
+              <label className="field">Nome do clipe<input type="text" value={mName} onChange={(e) => setMName(e.target.value)} placeholder="Ex.: Trilha_01" /></label>
+              <div className="grid-2" style={{ gap: 12 }}>
+                <label className="field">Início (data e hora)<input type="datetime-local" step={1} value={mStart} onChange={(e) => setMStart(e.target.value)} /></label>
+                <label className="field">Duração<input type="text" inputMode="decimal" value={mDur} onChange={(e) => setMDur(e.target.value)} placeholder="mm:ss ou h:mm:ss" /></label>
+              </div>
+              <label className="field">Fuso horário do início<select value={mTz} onChange={(e) => setMTz(e.target.value)}>{zones.map((z) => <option key={z}>{z}</option>)}</select></label>
+              {mPreviewEnd && <p className="small num">Fim calculado: {mPreviewEnd}</p>}
+              {mErr && <Notice tone="error" title={mErr} />}
+              <div className="row"><button className="btn" onClick={submitManual}>Adicionar clipe</button></div>
+            </div>
+          )}
+          {notice && <Notice tone="info" title={notice} action={<button className="btn small ghost" onClick={() => setNotice(null)}>Ok</button>} />}
+          <div className="clip-list">
+            {p.clips.map((c) => (
+              <div key={c.id} className="file-card video">
+                <div className="row between">
+                  <span className="name">{c.name}</span>
+                  <button className="btn small ghost" onClick={() => props.onRemove(c.id)} aria-label={`Remover ${c.name}`}>Remover</button>
+                </div>
+                <span className="small muted num">
+                  {c.mode === 'manual' ? 'Cadastro manual' : c.metaStatus === 'reading' ? 'Lendo metadados…' : c.durationS ? fmtDur(c.durationS) : 'Duração não lida'}
+                  {c.brand !== 'other' && ` · ${c.brand === 'dji' ? 'DJI' : 'Insta360'}`}
+                  {c.ext === 'insv' && ' · 360°'}
+                  {c.meta?.videoCodec && ` · ${c.meta.videoCodec.toUpperCase()}`}
+                </span>
+                {c.files.length > 1 && (
+                  <span className="xs muted">Mesma gravação: {c.files.slice(1).map((f) => `${f.name} (${f.roleLabel.toLowerCase()})`).join(', ')}</span>
+                )}
+                <div><StatusPill status={statuses.get(c.id)!} /></div>
+                {destinationMismatch(c, p.destination) && <span className="xs" style={{ color: 'var(--warn)' }}>{destinationMismatch(c, p.destination)}</span>}
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      <div className="footer-bar" style={{ margin: '0 -24px -24px' }}>
+        <span className="small muted">
+          {!p.destination ? 'Escolha o destino para continuar.' : !act ? 'Selecione a atividade FIT.' : p.clips.length === 0 ? 'Adicione ao menos um clipe.' : 'Arquivos prontos para o diagnóstico.'}
+        </span>
+        <button className="btn primary" disabled={!props.canNext} onClick={() => props.setStep(1)}>Ver diagnóstico</button>
+      </div>
+    </>
+  );
+}

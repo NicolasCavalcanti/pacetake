@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import { analyzeFit } from '../fit';
+import { activityWindow, computeCoverage, deriveFit } from '../engine';
+import { makeActivityFit, makeMp4 } from './fixtures';
+import { readMp4Meta } from '../mp4';
+import { groupFiles, parseCameraName } from '../naming';
+import { wallClockToInstant, tzOffsetMinutes } from '../time';
+import { Decoder, Stream } from '@garmin/fitsdk';
+
+const T0 = Date.parse('2026-11-28T14:41:29Z');
+const load = (o = {}) => {
+  const r = analyzeFit(makeActivityFit(o), 'Zepp.fit', 'x');
+  if (!r.activity) throw new Error(r.error?.message);
+  return r.activity;
+};
+const decode = (b: Uint8Array) => new Decoder(Stream.fromByteArray(b)).read().messages as any;
+
+describe('análise do FIT (RF02, CA10)', () => {
+  it('lê o caso-base', () => {
+    const a = load({ pauseAt: 600, pauseLen: 5 });
+    expect(a.sessionStart).toBe(T0);
+    expect(a.elapsedS).toBe(3910);
+    expect(a.timerS).toBe(3905);
+    expect(a.pauses).toEqual([{ start: T0 + 600000, end: T0 + 605000 }]);
+    expect(a.localOffsetMin).toBe(-180);
+    expect(a.indicators.map((i) => i.key)).toEqual(expect.arrayContaining(['position', 'speed', 'distance', 'heartRate']));
+  });
+  it('rejeita truncado, multissessão, tipo errado e não FIT', () => {
+    const b = makeActivityFit({ seconds: 60 });
+    expect(analyzeFit(b.slice(0, b.length - 40), 'a.fit', '').error?.kind).toBe('corrupt');
+    expect(analyzeFit(makeActivityFit({ seconds: 60, sessions: 2 }), 'a.fit', '').error?.kind).toBe('unsupported');
+    expect(analyzeFit(makeActivityFit({ seconds: 60, sport: 'swimming' }), 'a.fit', '').error?.kind).toBe('unsupported');
+    expect(analyzeFit(new TextEncoder().encode('hello world, not a fit file'), 'a.txt', '').error?.kind).toBe('not-fit');
+  });
+});
+
+describe('janela, cobertura e ajuste (RN03, RN06)', () => {
+  const a = load({ pauseAt: 600, pauseLen: 5 });
+  it('CA05: vídeo começa 3 s antes → parcial com dados a partir de 00:03', () => {
+    const C = Date.parse('2026-11-28T14:41:26Z');
+    const cov = computeCoverage(a, { startMs: C, durationS: 30 * 60 + 21, deltaS: 0 });
+    expect(cov.status).toBe('partial');
+    expect(cov.leadMissingS).toBe(3);
+    expect(cov.trailMissingS).toBe(0);
+    const r = deriveFit({ activity: a, clipName: 'DJI_0001.MP4', timing: { startMs: C, durationS: 1821, deltaS: 0 }, destination: 'mimo', timeZone: 'America/Sao_Paulo', allowPartial: false });
+    expect(r.ok).toBe(false);
+    const r2 = deriveFit({ activity: a, clipName: 'DJI_0001.MP4', timing: { startMs: C, durationS: 1821, deltaS: 0 }, destination: 'mimo', timeZone: 'America/Sao_Paulo', allowPartial: true });
+    expect(r2.ok).toBe(true);
+    expect(r2.fileName).toBe('DJI_0001_video_mimo_parcial.fit');
+    const m = decode(r2.bytes!);
+    expect(m.recordMesgs[0].timestamp.getTime() - C).toBe(3000); // não fabrica amostras antes de 00:03
+    expect(m.sessionMesgs[0].startTime.getTime()).toBe(C);
+    expect(m.sessionMesgs[0].totalElapsedTime).toBeCloseTo(1821);
+  });
+  it('CA01 + CA12: clipe coberto, só registros da janela, distância relativa, sem herdar resumos', () => {
+    const C = T0 + 1000_000;
+    const r = deriveFit({ activity: a, clipName: 'clip.mp4', timing: { startMs: C, durationS: 60, deltaS: 0 }, destination: 'insta360-app', timeZone: 'America/Sao_Paulo', allowPartial: false });
+    expect(r.ok).toBe(true);
+    const m = decode(r.bytes!);
+    expect(m.recordMesgs.length).toBe(60); // fim exclusivo
+    expect(m.recordMesgs[0].distance).toBe(0);
+    expect(m.sessionMesgs[0].totalDistance).toBeCloseTo(59 * 3, 0);
+    expect(m.sessionMesgs[0].totalCalories).toBeUndefined();
+    expect(m.sessionMesgs[0].totalTimerTime).toBeCloseTo(60);
+  });
+  it('CA04: Δ positivo e negativo aplicados uma vez com sinal correto', () => {
+    // mesmo acontecimento: atividade 10:00:00 → câmera 10:02:00 → Δ = +120
+    const C = T0 + 2000_000;
+    for (const delta of [120, -45]) {
+      const r = deriveFit({ activity: a, clipName: 'c', timing: { startMs: C, durationS: 20, deltaS: delta }, destination: 'insta360-studio', timeZone: 'UTC', allowPartial: false });
+      expect(r.ok).toBe(true);
+      const w = activityWindow({ startMs: C, durationS: 20, deltaS: delta });
+      expect(w.start).toBe(C - delta * 1000);
+      const m = decode(r.bytes!);
+      // primeira amostra original em w.start aparece em C
+      expect(m.recordMesgs[0].timestamp.getTime()).toBe(C);
+      // o valor de FC corresponde ao instante original t = C − Δ
+      const iOrig = (w.start - T0) / 1000;
+      expect(m.recordMesgs[0].heartRate).toBe(100 + (iOrig % 60));
+    }
+  });
+  it('CA02: clipes contíguos não duplicam a amostra de fronteira', () => {
+    const C1 = T0 + 100_000, C2 = C1 + 30_000;
+    const r1 = deriveFit({ activity: a, clipName: 'a', timing: { startMs: C1, durationS: 30, deltaS: 0 }, destination: 'mimo', timeZone: 'UTC', allowPartial: false });
+    const r2 = deriveFit({ activity: a, clipName: 'b', timing: { startMs: C2, durationS: 30, deltaS: 0 }, destination: 'mimo', timeZone: 'UTC', allowPartial: false });
+    const t1 = decode(r1.bytes!).recordMesgs.map((x: any) => x.timestamp.getTime());
+    const t2 = decode(r2.bytes!).recordMesgs.map((x: any) => x.timestamp.getTime());
+    expect(t1.filter((t: number) => t2.includes(t))).toEqual([]);
+    expect(t1.length + t2.length).toBe(60);
+  });
+  it('CA06: pausa dentro do clipe preserva posição e separa tempo ativo', () => {
+    const C = T0 + 590_000;
+    const r = deriveFit({ activity: a, clipName: 'p', timing: { startMs: C, durationS: 30, deltaS: 0 }, destination: 'mimo', timeZone: 'UTC', allowPartial: false });
+    expect(r.coverage.pausesInside).toEqual([{ fromS: 10, toS: 15 }]);
+    expect(r.activeS).toBe(25);
+    const m = decode(r.bytes!);
+    expect(m.sessionMesgs[0].totalElapsedTime).toBeCloseTo(30);
+    expect(m.sessionMesgs[0].totalTimerTime).toBeCloseTo(25);
+    expect(m.eventMesgs.some((e: any) => e.eventType === 'stopAll' && e.timestamp.getTime() === C + 10_000)).toBe(true);
+  });
+  it('pausa iniciada antes do clipe continua pausa dentro dele', () => {
+    const C = T0 + 602_000;
+    const r = deriveFit({ activity: a, clipName: 'p', timing: { startMs: C, durationS: 10, deltaS: 0 }, destination: 'mimo', timeZone: 'UTC', allowPartial: false });
+    expect(r.activeS).toBe(7);
+  });
+  it('CA07: clipe fora da atividade é bloqueado', () => {
+    const r = deriveFit({ activity: a, clipName: 'x', timing: { startMs: T0 - 3600_000, durationS: 60, deltaS: 0 }, destination: 'mimo', timeZone: 'UTC', allowPartial: true });
+    expect(r.coverage.status).toBe('none');
+    expect(r.ok).toBe(false);
+  });
+  it('CA17: bordas fracionárias não tornam o clipe parcial', () => {
+    const cov = computeCoverage(a, { startMs: T0 + 3900_000, durationS: 10.6, deltaS: 0 });
+    expect(cov.status).toBe('full');
+  });
+  it('RN08: distância que reinicia é omitida', () => {
+    const b = load({ seconds: 300, distReset: 150 });
+    const r = deriveFit({ activity: b, clipName: 'r', timing: { startMs: T0 + 100_000, durationS: 100, deltaS: 0 }, destination: 'mimo', timeZone: 'UTC', allowPartial: false });
+    expect(r.distanceMode).toBe('omitida');
+    expect(decode(r.bytes!).recordMesgs[0].distance).toBeUndefined();
+  });
+  it('intervalo sem amostras é diagnosticado e não preenchido', () => {
+    const b = load({ seconds: 300, gapAt: 100, gapLen: 30 });
+    const r = deriveFit({ activity: b, clipName: 'g', timing: { startMs: T0 + 90_000, durationS: 60, deltaS: 0 }, destination: 'mimo', timeZone: 'UTC', allowPartial: false });
+    expect(r.coverage.gapsInside.length).toBe(1);
+    expect(r.recordCount).toBe(30);
+  });
+  it('RNF06: determinismo', () => {
+    const inp = { activity: a, clipName: 'd', timing: { startMs: T0 + 50_000, durationS: 40, deltaS: 3 }, destination: 'mimo' as const, timeZone: 'America/Sao_Paulo', allowPartial: false };
+    expect(deriveFit(inp).bytes).toEqual(deriveFit(inp).bytes);
+  });
+  it('sem eventos de temporizador: não substitui tempo ativo por decorrido', () => {
+    const b = load({ seconds: 300, noTimer: true });
+    const r = deriveFit({ activity: b, clipName: 'n', timing: { startMs: T0 + 10_000, durationS: 60, deltaS: 0 }, destination: 'mimo', timeZone: 'UTC', allowPartial: false });
+    expect(r.ok).toBe(true);
+    expect(decode(r.bytes!).sessionMesgs[0].totalTimerTime).toBeUndefined();
+  });
+});
+
+describe('metadados MP4/INSV (RF03)', () => {
+  const blob = (b: Uint8Array) => new Blob([b as BlobPart]);
+  it('lê duração, criação, codec e fps, com moov no fim, sem ler o mdat', async () => {
+    const C = Date.parse('2026-11-28T11:41:26Z');
+    const b = makeMp4({ creationUtcMs: C, durationS: 1821.5, mdatBytes: 2_000_000, moovAtEnd: true });
+    const m = await readMp4Meta(blob(b));
+    expect(m.ok).toBe(true);
+    expect(m.durationS).toBeCloseTo(1821.5);
+    expect(m.creationNaiveMs).toBe(C);
+    expect(m.videoCodec).toBe('hvc1');
+    expect(m.width).toBe(3840);
+    expect(m.fps).toBeCloseTo(30, 0);
+    expect(m.bytesRead).toBeLessThan(10_000);
+  });
+  it('informa falha em arquivo que não é MP4', async () => {
+    const m = await readMp4Meta(blob(new TextEncoder().encode('xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')));
+    expect(m.ok).toBe(false);
+  });
+});
+
+describe('agrupamento de arquivos (Insta360/DJI)', () => {
+  it('lentes e prévias acompanham o principal', () => {
+    const names = ['VID_20261128_114126_10_001.insv', 'LRV_20261128_114126_01_001.lrv', 'VID_20261128_114126_00_001.insv', 'VID_20261128_120000_00_002.insv',
+      'DJI_20261128114126_0001_D.MP4', 'DJI_20261128114126_0001_D.LRF', 'DJI_20261128121000_0002_D.MP4'];
+    const g = groupFiles(names, (n) => n);
+    expect(g.length).toBe(4);
+    const ins = g.find((x) => x.key.includes('114126_001'))!;
+    expect(ins.primary.item).toBe('VID_20261128_114126_00_001.insv');
+    expect(ins.companions.map((c) => c.parsed.role).sort()).toEqual(['lente-secundaria', 'previa']);
+    const dji = g.find((x) => x.key === 'dji:20261128114126_0001')!;
+    expect(dji.primary.item).toBe('DJI_20261128114126_0001_D.MP4');
+    expect(parseCameraName('VID_20261128_114126_00_001.insv').wall).toEqual({ y: 2026, mo: 11, d: 28, h: 11, mi: 41, s: 26 });
+  });
+});
+
+describe('fusos (RN02)', () => {
+  it('converte horário de parede em São Paulo para UTC', () => {
+    expect(wallClockToInstant({ y: 2026, mo: 11, d: 28, h: 11, mi: 41, s: 26 }, 'America/Sao_Paulo')).toBe(Date.parse('2026-11-28T14:41:26Z'));
+    expect(tzOffsetMinutes('Europe/Lisbon', Date.parse('2026-07-01T12:00:00Z'))).toBe(60);
+  });
+});
+
+import { sha256Js } from '../sha256';
+import { createHash } from 'node:crypto';
+describe('sha256 JS', () => {
+  it('confere com node:crypto', () => {
+    for (const n of [0, 3, 55, 56, 64, 1000]) {
+      const b = new Uint8Array(n).map((_, i) => (i * 7) & 255);
+      expect(sha256Js(b)).toBe(createHash('sha256').update(b).digest('hex'));
+    }
+  });
+});

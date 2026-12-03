@@ -1,0 +1,86 @@
+import type { DestinationId, IndicatorKey } from './types';
+
+export const PROFILE_VERSION = 'pt-derivado-1.1.0';
+export const APP_VERSION = '0.1.0';
+
+export interface Destination {
+  id: DestinationId;
+  label: string;
+  short: string;
+  fileSuffix: string;
+  platform: string;
+  /** Indicadores que o destino deve exibir, conforme documentação; confirmar na homologação. */
+  indicators: IndicatorKey[];
+  /** O destino oferece correção de horário própria? */
+  hasOwnTimeCorrection: boolean;
+  summary: string;
+  importSteps: string[];
+  notes: string[];
+}
+
+export const DESTINATIONS: Destination[] = [
+  {
+    id: 'mimo',
+    label: 'DJI Mimo',
+    short: 'Mimo',
+    fileSuffix: 'mimo',
+    platform: 'Celular',
+    indicators: ['position', 'speed', 'distance', 'altitude', 'heartRate', 'cadence', 'power'],
+    hasOwnTimeCorrection: true,
+    summary: 'Clipes de câmeras DJI editados no celular.',
+    importSteps: [
+      'Salve o arquivo FIT no celular (se baixou o ZIP, extraia antes).',
+      'No DJI Mimo, abra a filmagem original deste clipe, não uma versão editada ou exportada.',
+      'Entre no editor e abra o painel de dados (Dashboard). Escolha importar arquivo e selecione o FIT deste clipe.',
+      'Confira os indicadores no começo e perto do fim do clipe.',
+    ],
+    notes: [
+      'O ajuste de horário já está aplicado no arquivo. Não aplique outro ajuste no Mimo; se algo estiver fora do lugar, ajuste aqui e gere de novo.',
+      'Câmera lenta, timelapse e vídeos com velocidade alterada não são suportados.',
+    ],
+  },
+  {
+    id: 'insta360-app',
+    label: 'Insta360 App',
+    short: 'Insta360 App',
+    fileSuffix: 'insta360app',
+    platform: 'Celular',
+    indicators: ['position', 'speed', 'distance', 'altitude', 'heartRate', 'cadence', 'power'],
+    hasOwnTimeCorrection: true,
+    summary: 'Edição e Stats pelo celular, incluindo vídeos 360° reenquadrados.',
+    importSteps: [
+      'Salve o arquivo FIT no celular (se baixou o ZIP, extraia antes).',
+      'No app Insta360, abra a gravação original no álbum. Em vídeo 360°, faça o reenquadramento (Frame Cut) e siga para Editar.',
+      'Toque em Stats, depois em Fonte de dados > Arquivos locais, e selecione o FIT desta gravação.',
+      'Confira os indicadores no começo e perto do fim. Exporte como vídeo plano (por exemplo, vertical para Reel).',
+    ],
+    notes: [
+      'O ajuste de horário já está aplicado no arquivo. Evite usar a correção de horário do Stats; se precisar, ajuste aqui e gere de novo.',
+      'Vídeo com Stats deve ser exportado plano. A exportação esférica 360° com Stats não é suportada pela Insta360.',
+      'Timelapse, TimeShift, câmera lenta e Bullet Time não aceitam Stats.',
+    ],
+  },
+  {
+    id: 'insta360-studio',
+    label: 'Insta360 Studio',
+    short: 'Studio',
+    fileSuffix: 'studio',
+    platform: 'Computador',
+    indicators: ['position', 'speed', 'distance', 'altitude'],
+    hasOwnTimeCorrection: false,
+    summary: 'Edição e Stats no computador. O FIT precisa chegar com o horário já corrigido.',
+    importSteps: [
+      'Guarde o FIT no computador, junto da gravação (extraia o ZIP, se for o caso).',
+      'No Insta360 Studio (5.7.6 ou mais recente), abra a gravação original. Os arquivos de lentes ficam juntos; use o arquivo principal.',
+      'Abra o painel Stats (Dashboard) e importe manualmente o FIT desta gravação.',
+      'Confira os indicadores no começo e perto do fim. Exporte como vídeo plano.',
+    ],
+    notes: [
+      'O Studio não tem correção de horário para Stats. Por isso este arquivo já sai com o ajuste aplicado; qualquer correção deve ser feita aqui no PaceTake.',
+      'A documentação do Studio não lista frequência cardíaca entre os dados exibidos. O campo segue no arquivo, mas pode não aparecer.',
+      'Vídeo com Stats deve ser exportado plano; 360° esférico com Stats não é suportado.',
+    ],
+  },
+];
+
+export const destinationById = (id: DestinationId) => DESTINATIONS.find((d) => d.id === id)!;

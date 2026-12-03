@@ -1,0 +1,61 @@
+import { chromium } from 'playwright-core';
+import { readdirSync } from 'node:fs';
+const S = process.env.SAMPLES_DIR || '/tmp/samples';
+const OUT = process.env.SHOTS || '/tmp/shots';
+const theme = process.env.THEME || 'light';
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const ctx = await browser.newContext({ timezoneId: 'America/Sao_Paulo', viewport: { width: 1280, height: 1000 }, colorScheme: theme, acceptDownloads: true });
+const page = await ctx.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+const requests = [];
+page.on('request', (r) => { if (!r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) requests.push(r.url()); });
+await page.goto('file://' + process.cwd() + '/dist-single/index.html');
+const shot = (n) => page.screenshot({ path: `${OUT}/${theme}-${n}.png`, fullPage: true });
+await page.getByRole('radio', { name: /DJI Mimo/ }).click();
+await page.setInputFiles('#fit-in', `${S}/Zepp20261128114129.fit`);
+
+await page.waitForSelector('text=Zepp20261128114129.fit');
+const vids = readdirSync(S).filter((f) => !f.endsWith('.fit')).map((f) => `${S}/${f}`);
+await page.setInputFiles('#vid-in', vids);
+await page.waitForTimeout(500);
+await shot('1-arquivos');
+await page.getByRole('button', { name: 'Ver diagnóstico' }).click();
+await page.getByLabel('Confirmo o fuso em que gravei os vídeos.').check();
+await page.getByRole('button', { name: 'Sim, originais' }).click();
+// confirma cada clipe com a sugestão
+const items = page.locator('.clip-item');
+const n = await items.count();
+for (let i = 0; i < n; i++) {
+  await items.nth(i).click();
+  const btn = page.getByRole('button', { name: 'Confirmar horário' });
+  if (await btn.isVisible()) await btn.click();
+  const chk = page.getByLabel('Conferi início e duração no editor Insta360.');
+  if (await chk.isVisible()) await chk.check();
+}
+await items.nth(0).click();
+await shot('2-diagnostico');
+await page.getByRole('button', { name: 'Sincronizar' }).click();
+await page.waitForTimeout(300);
+await shot('3-sincronizacao');
+// autoriza parcial do primeiro clipe
+const partial = page.getByLabel(/Gerar com os dados disponíveis/);
+if (await partial.count()) await partial.first().check();
+await page.getByRole('button', { name: 'Revisar e gerar' }).click();
+await page.getByRole('button', { name: /^Gerar .*FIT/ }).click();
+await page.waitForSelector('text=Arquivo FIT gerado e validado.');
+await page.waitForTimeout(500);
+await shot('4-resultado');
+const dl = page.waitForEvent('download');
+await page.getByRole('button', { name: 'Baixar tudo (ZIP)' }).click();
+const d = await dl; await d.saveAs(`${OUT}/${d.suggestedFilename()}`);
+console.log('zip', d.suggestedFilename());
+const dl2 = page.waitForEvent('download');
+await page.getByRole('button', { name: 'Baixar FIT' }).first().click();
+const d2 = await dl2; await d2.saveAs(`${OUT}/${d2.suggestedFilename()}`);
+console.log('fit', d2.suggestedFilename());
+console.log('statuses', await page.locator('.pill').allInnerTexts());
+console.log('errors', errors);
+console.log('external requests', requests);
+await browser.close();
