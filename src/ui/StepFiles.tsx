@@ -1,10 +1,9 @@
 import { useRef, useState } from 'react';
-import type { StepCtx } from '../App';
-import { MAX_CLIPS } from '../App';
+import { MAX_CLIPS, missingWords, type StepCtx } from './project';
 import { DESTINATIONS } from '../core/destinations';
 import { SPORT_LABEL } from '../core/fit';
 import { fmtDur, fmtInstant, fmtOffset, tzOffsetMinutes, listTimeZones, parseDur, parseInputWall, wallClockToInstant } from '../core/time';
-import { Notice, Pill, StatusPill } from './common';
+import { NeedsPanel, Notice, Pill, StatusPill } from './common';
 import { destinationMismatch } from './model';
 
 interface Props extends StepCtx {
@@ -15,7 +14,6 @@ interface Props extends StepCtx {
   onVideos: (f: File[]) => void;
   onManual: (name: string, startMs: number, tz: string, durationS: number, raw: string) => void;
   onRemove: (id: string) => void;
-  canNext: boolean;
 }
 
 // No Android, extensões desconhecidas do sistema (.fit, .insv) no atributo accept deixam os arquivos
@@ -79,7 +77,7 @@ export function StepFiles(props: Props) {
         </div>
       </div>
 
-      <section className="stack" aria-labelledby="dest-h">
+      <section className="stack" id="sec-dest" aria-labelledby="dest-h">
         <h3 id="dest-h">Onde você vai usar os dados?</h3>
         <div className="dest-grid" role="radiogroup" aria-labelledby="dest-h">
           {DESTINATIONS.map((d) => (
@@ -93,7 +91,7 @@ export function StepFiles(props: Props) {
       </section>
 
       <div className="grid-2">
-        <section className="stack" aria-labelledby="fit-h">
+        <section className="stack" id="sec-fit" aria-labelledby="fit-h">
           <div className="row between"><h3 id="fit-h"><span className="kind activity">Atividade FIT</span></h3></div>
           {!act && !p.fitLoading && <Drop options={[{ id: 'fit-in', label: 'Selecionar arquivo', primary: true }]} title="Arraste o arquivo .fit da atividade" hint="Um treino de corrida, caminhada ou ciclismo, com uma sessão. Até 10 MiB." onFiles={(f) => f[0] && props.onFit(f[0])} />}
           {p.fitLoading && <Notice tone="info" title="Lendo a atividade…">Conferindo estrutura, sessão e registros.</Notice>}
@@ -118,7 +116,7 @@ export function StepFiles(props: Props) {
           )}
         </section>
 
-        <section className="stack" aria-labelledby="vid-h">
+        <section className="stack" id="sec-vid" aria-labelledby="vid-h">
           <h3 id="vid-h"><span className="kind video">Clipes de vídeo</span></h3>
           <Drop options={[{ id: 'vid-in', label: 'Escolher vídeos', accept: 'video/*', primary: true }, { id: 'vid-any', label: 'Outros arquivos (INSV, LRV, LRF)' }]} multiple title="Arraste os vídeos originais"
             hint={`MP4 (DJI, Insta360 plano) ou INSV (Insta360 360°). Até ${MAX_CLIPS} gravações. O app lê só os metadados.`} onFiles={props.onVideos} />
@@ -157,7 +155,15 @@ export function StepFiles(props: Props) {
                   <span className="xs muted">Mesma gravação: {c.files.slice(1).map((f) => `${f.name} (${f.roleLabel.toLowerCase()})`).join(', ')}</span>
                 )}
                 {c.confirmed && <span className="xs muted num">{c.confirmed.fields.date === 'auto' && c.confirmed.fields.time === 'auto' && c.confirmed.fields.tz === 'auto' ? 'Horário detectado nos metadados' : 'Início'}: {fmtInstant(c.confirmed.startMs, c.confirmed.timeZone, true)} ({fmtOffset(tzOffsetMinutes(c.confirmed.timeZone, c.confirmed.startMs))})</span>}
-                {!c.confirmed && c.pending && <span className="xs" style={{ color: 'var(--warn)' }}>{c.pending.date && c.pending.time ? `Lido ${String(c.pending.date.d).padStart(2, '0')}/${String(c.pending.date.mo).padStart(2, '0')}/${c.pending.date.y} ${[c.pending.time.h, c.pending.time.mi, c.pending.time.s].map((n) => String(n).padStart(2, '0')).join(':')}; ` : ''}{c.pending.needs.includes('date') ? 'informe data e horário no diagnóstico' : 'falta o fuso, informe no diagnóstico'}.{c.metaStatus === 'failed' && c.meta?.error ? ` (${c.meta.error})` : ''}</span>}
+                {c.metaStatus !== 'reading' && (!c.confirmed || !c.durationS) && (
+                  <div className="row" style={{ gap: 8 }}>
+                    <span className="xs" style={{ color: 'var(--warn)', flex: '1 1 200px' }}>
+                      {!c.confirmed && c.pending?.date && c.pending.time ? `Lido ${String(c.pending.date.d).padStart(2, '0')}/${String(c.pending.date.mo).padStart(2, '0')}/${c.pending.date.y} ${[c.pending.time.h, c.pending.time.mi, c.pending.time.s].map((n) => String(n).padStart(2, '0')).join(':')}. ` : ''}
+                      Falta {missingWords(c)}: você informa no diagnóstico, a próxima etapa.{c.metaStatus === 'failed' && c.meta?.error ? ` (${c.meta.error})` : ''}
+                    </span>
+                    <button className="btn small" onClick={() => props.runAction({ kind: 'clip', clipId: c.id })}>Informar agora</button>
+                  </div>
+                )}
                 <div><StatusPill status={statuses.get(c.id)!} /></div>
                 {destinationMismatch(c, p.destination) && <span className="xs" style={{ color: 'var(--warn)' }}>{destinationMismatch(c, p.destination)}</span>}
               </div>
@@ -166,11 +172,12 @@ export function StepFiles(props: Props) {
         </section>
       </div>
 
+      <NeedsPanel needs={props.nextNeeds} attempted={props.attempted} target="Diagnóstico" onAction={props.runAction} />
       <div className="footer-bar" style={{ margin: '0 -24px -24px' }}>
         <span className="small muted">
-          {!p.destination ? 'Escolha o destino para continuar.' : !act ? 'Selecione a atividade FIT.' : p.clips.length === 0 ? 'Adicione ao menos um clipe.' : 'Arquivos prontos para o diagnóstico.'}
+          {p.clips.length === 0 ? 'Adicione os vídeos para conferir os horários.' : 'Próximo: conferir o início de cada vídeo.'}
         </span>
-        <button className="btn primary" disabled={!props.canNext} onClick={() => props.setStep(1)}>Ver diagnóstico</button>
+        <button className="btn primary" onClick={() => props.go(1)}>Ver diagnóstico</button>
       </div>
     </>
   );

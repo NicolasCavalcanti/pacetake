@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import type { ReactNode } from 'react';
 import { STATUS_LABEL, STATUS_TONE, type ClipStatus } from './model';
+import type { Need, NeedAction } from './project';
 
 export function Symbol({ size = 28, color = 'currentColor' }: { size?: number; color?: string }) {
   return (
@@ -48,6 +49,26 @@ export function Notice({ tone, title, children, action }: { tone: 'info' | 'warn
       <strong>{title}</strong>
       {children && <div className="small">{children}</div>}
       {action && <div className="row" style={{ marginTop: 8 }}>{action}</div>}
+    </div>
+  );
+}
+
+/** Lista do que falta para a próxima etapa. Fica em destaque depois de uma tentativa de avançar. */
+export function NeedsPanel({ needs, attempted, target, onAction }: { needs: Need[]; attempted: boolean; target: string; onAction: (a: NeedAction) => void }) {
+  if (!needs.length) return null;
+  const blocking = needs.some((n) => n.blocking);
+  const alert = attempted && blocking;
+  return (
+    <div id="next-needs" tabIndex={-1} className={`needs ${blocking ? 'blocking' : ''} ${alert ? 'attempted' : ''}`} role={alert ? 'alert' : 'status'}>
+      <strong>{blocking ? `Para seguir para ${target}, falta:` : `Você já pode seguir para ${target}. Fica pendente:`}</strong>
+      <ul>
+        {needs.map((n) => (
+          <li key={n.key} className={n.blocking ? 'b' : 's'}>
+            <span>{n.text}</span>
+            {n.action && <button type="button" className={`btn small ${n.blocking ? '' : 'ghost'}`} onClick={() => onAction(n.action!.run)}>{n.action.label}</button>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

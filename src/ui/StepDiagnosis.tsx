@@ -1,12 +1,15 @@
-import { useState } from 'react';
-import { applyZoneToPending, coverageOf, needsOnlyZone, type StepCtx } from '../App';
-import { destinationById } from '../core/destinations';
+import { useEffect, useRef, useState } from 'react';
+import { DESTINATIONS, destinationById } from '../core/destinations';
 import { SPORT_LABEL } from '../core/fit';
-import { COMMON_ZONES, fmtDateBR, fmtTimeHMS, parseDateBR, parseTimeHMS, zoneForOffset, type WallDate, type WallTime } from '../core/startTime';
-import { INDICATOR_LABEL } from '../core/types';
-import { fmtDur, fmtInstant, fmtOffset, instantToWallClock, listTimeZones, parseDur, tzOffsetMinutes, wallClockToInstant } from '../core/time';
-import { Notice, Pill, StatusPill } from './common';
-import { destinationMismatch, originLabel, type Clip } from './model';
+import { COMMON_ZONES, fmtDateBR, fmtTimeHMS, parseDateBR, parseTimeHMS, zoneForOffset } from '../core/startTime';
+import { INDICATOR_LABEL, type DestinationId } from '../core/types';
+import { fmtDur, fmtInstant, fmtOffset, listTimeZones, parseDur, tzOffsetMinutes, wallClockToInstant } from '../core/time';
+import { NeedsPanel, Notice, Pill, StatusPill } from './common';
+import { destinationMismatch, isTimed, originLabel, type Clip } from './model';
+import {
+  applyDraft, applyZoneToPending, coverageOf, editorBase, editorSig, initialDraft, isBlocked, liveDraft, missingWords, needsOnlyZone,
+  type DraftField, type StepCtx, type TimeDraft,
+} from './project';
 
 /** Seletor de fuso com nome amigável e deslocamento (RNF08). Sem valor padrão presumido. */
 export function ZoneSelect({ value, onChange, at, id, placeholder = 'Escolha o fuso' }: { value: string; onChange: (v: string) => void; at: number; id?: string; placeholder?: string }) {
@@ -23,15 +26,22 @@ export function ZoneSelect({ value, onChange, at, id, placeholder = 'Escolha o f
   );
 }
 
-export function StepDiagnosis(props: StepCtx & { canNext: boolean }) {
+/** Instante de referência para mostrar o deslocamento dos fusos (horário de verão). */
+const refInstant = (p: StepCtx['p'], c?: Clip) =>
+  p.activity?.sessionStart ?? (c?.pending?.date ? Date.UTC(c.pending.date.y, c.pending.date.mo - 1, c.pending.date.d, 12) : Date.now());
+
+export function StepDiagnosis(props: StepCtx & { onFit: (f: File) => void }) {
   const { p, update, statuses } = props;
-  const act = p.activity!;
-  const dest = destinationById(p.destination!);
-  const [selId, setSelId] = useState(p.focusClipId ?? p.clips.find((c) => !c.confirmed)?.id ?? p.clips[0]?.id);
-  const sel = p.clips.find((c) => c.id === selId) ?? p.clips[0];
+  const act = p.activity;
+  const dest = p.destination ? destinationById(p.destination) : null;
+  const sel = p.clips.find((c) => c.id === p.focusClipId) ?? p.clips.find((c) => !isTimed(c)) ?? p.clips[0];
+  // fixa a seleção: aplicar o horário não faz o editor pular para outro clipe
+  useEffect(() => { if (sel && sel.id !== p.focusClipId) update((x) => ({ ...x, focusClipId: sel.id })); }, [sel?.id, p.focusClipId, update]);
   const [bulkTz, setBulkTz] = useState('');
   const onlyZone = p.clips.filter(needsOnlyZone);
-  const actZone = act.localOffsetMin !== undefined ? zoneForOffset(act.localOffsetMin, act.sessionStart) : null;
+  const actZone = act && act.localOffsetMin !== undefined ? zoneForOffset(act.localOffsetMin, act.sessionStart) : null;
+  const fitRef = useRef<HTMLInputElement>(null);
+  const blocked = isBlocked(props.nextNeeds);
 
   return (
     <>
@@ -40,61 +50,82 @@ export function StepDiagnosis(props: StepCtx & { canNext: boolean }) {
           <h1>Confira os horários.</h1>
           <p className="lead">O início de cada vídeo vem dos metadados. Só pedimos o que não foi possível ler.</p>
         </div>
-        <Pill tone="neutral">Destino: {dest.label}</Pill>
+        <label className="field" style={{ minWidth: 220 }}>Destino
+          <select id="dest-select" value={p.destination ?? ''} onChange={(e) => update((x) => ({ ...x, destination: e.target.value as DestinationId }))}>
+            <option value="" disabled>Escolha o destino</option>
+            {DESTINATIONS.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+          </select>
+        </label>
       </div>
 
       <div className="grid-side">
-        <div className="stack">
-          <div className="card stack-sm">
-            <span className="kind activity">Atividade FIT</span>
-            <strong style={{ overflowWrap: 'anywhere' }}>{act.fileName}</strong>
-            <table className="kv num"><tbody>
-              <tr><td>Esporte</td><td>{SPORT_LABEL[act.sport] ?? act.sport}</td></tr>
-              <tr><td>Início</td><td>{fmtInstant(act.sessionStart, p.timeZone, true)}</td></tr>
-              <tr><td>Fim</td><td>{fmtInstant(act.sessionEnd, p.timeZone, true)}</td></tr>
-              <tr><td>Tempo decorrido</td><td>{fmtDur(act.elapsedS, true)}</td></tr>
-              <tr><td>Tempo ativo</td><td>{act.timerS !== undefined ? fmtDur(act.timerS, true) : 'não informado'}</td></tr>
-              <tr><td>Registros</td><td>{act.records.length.toLocaleString('pt-BR')} (a cada ~{act.medianIntervalS} s)</td></tr>
-              <tr><td>Pausas</td><td>{act.pauses.length ? act.pauses.map((x) => `${fmtInstant(x.start, p.timeZone)} (${fmtDur((x.end - x.start) / 1000)})`).join(', ') : 'nenhuma'}</td></tr>
-              <tr><td>Intervalos sem amostras</td><td>{act.gaps.length ? act.gaps.map((g) => `${fmtInstant(g.start, p.timeZone)} (${fmtDur((g.end - g.start) / 1000)})`).join(', ') : 'nenhum'}</td></tr>
-            </tbody></table>
-            <div className="stack-sm">
-              <span className="small muted">Indicadores encontrados</span>
-              <div className="row" style={{ gap: 6 }}>
-                {act.indicators.map((i) => <Pill key={i.key} tone={dest.indicators.includes(i.key) ? 'info' : 'neutral'}>{INDICATOR_LABEL[i.key]}</Pill>)}
+        <div className="stack side-info">
+          {act ? (
+            <div className="card stack-sm" id="sec-activity">
+              <span className="kind activity">Atividade FIT</span>
+              <strong style={{ overflowWrap: 'anywhere' }}>{act.fileName}</strong>
+              <table className="kv num"><tbody>
+                <tr><td>Esporte</td><td>{SPORT_LABEL[act.sport] ?? act.sport}</td></tr>
+                <tr><td>Início</td><td>{fmtInstant(act.sessionStart, p.timeZone, true)}</td></tr>
+                <tr><td>Fim</td><td>{fmtInstant(act.sessionEnd, p.timeZone, true)}</td></tr>
+                <tr><td>Tempo decorrido</td><td>{fmtDur(act.elapsedS, true)}</td></tr>
+                <tr><td>Tempo ativo</td><td>{act.timerS !== undefined ? fmtDur(act.timerS, true) : 'não informado'}</td></tr>
+                <tr><td>Registros</td><td>{act.records.length.toLocaleString('pt-BR')} (a cada ~{act.medianIntervalS} s)</td></tr>
+                <tr><td>Pausas</td><td>{act.pauses.length ? act.pauses.map((x) => `${fmtInstant(x.start, p.timeZone)} (${fmtDur((x.end - x.start) / 1000)})`).join(', ') : 'nenhuma'}</td></tr>
+                <tr><td>Intervalos sem amostras</td><td>{act.gaps.length ? act.gaps.map((g) => `${fmtInstant(g.start, p.timeZone)} (${fmtDur((g.end - g.start) / 1000)})`).join(', ') : 'nenhum'}</td></tr>
+              </tbody></table>
+              <div className="stack-sm">
+                <span className="small muted">Indicadores encontrados</span>
+                <div className="row" style={{ gap: 6 }}>
+                  {act.indicators.map((i) => <Pill key={i.key} tone={dest?.indicators.includes(i.key) ? 'info' : 'neutral'}>{INDICATOR_LABEL[i.key]}</Pill>)}
+                </div>
+                {dest && <span className="xs muted">Presença no FIT não garante exibição no {dest.label}; a confirmação vem do teste no destino.</span>}
               </div>
-              <span className="xs muted">Presença no FIT não garante exibição no {dest.label}; a confirmação vem do teste no destino.</span>
+              {act.warnings.map((w) => <Notice key={w} tone="warn" title="Atenção">{w}</Notice>)}
+              <label className="field" style={{ marginTop: 8 }}>Fuso de exibição dos horários
+                <ZoneSelect value={p.timeZone} onChange={(v) => update((x) => ({ ...x, timeZone: v }))} at={act.sessionStart} />
+              </label>
+              <span className="xs muted">Só muda como os horários aparecem; não altera nenhum instante nem o ajuste.</span>
             </div>
-            {act.warnings.map((w) => <Notice key={w} tone="warn" title="Atenção">{w}</Notice>)}
-            <label className="field" style={{ marginTop: 8 }}>Fuso de exibição dos horários
-              <ZoneSelect value={p.timeZone} onChange={(v) => update((x) => ({ ...x, timeZone: v }))} at={act.sessionStart} />
-            </label>
-            <span className="xs muted">Só muda como os horários aparecem; não altera nenhum instante nem o ajuste.</span>
-          </div>
+          ) : (
+            <div className="card stack-sm" id="sec-activity">
+              <span className="kind activity">Atividade FIT</span>
+              {p.fitLoading ? <Notice tone="info" title="Lendo a atividade…">Conferindo estrutura, sessão e registros.</Notice> : (
+                <>
+                  {p.fitError
+                    ? <Notice tone="error" title="Não foi possível usar este arquivo.">{p.fitError.message}{p.fitError.detail && <div className="xs muted">Detalhe: {p.fitError.detail}</div>}</Notice>
+                    : <p className="small muted">Ainda não selecionada. Você pode informar os horários dos vídeos agora; a atividade é necessária para sincronizar.</p>}
+                  <input ref={fitRef} type="file" className="sr-only" tabIndex={-1} aria-hidden="true"
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) props.onFit(f); e.target.value = ''; }} />
+                  <button className="btn" style={{ justifySelf: 'start' }} onClick={() => fitRef.current?.click()}>Selecionar arquivo FIT</button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
 
-          <div className="card stack-sm">
-            <h3>Os vídeos são originais?</h3>
-            <p className="small muted">Use a filmagem original da câmera, em velocidade normal. Câmera lenta, timelapse e vídeos editados ou reexportados não são suportados.</p>
-            <div className="row">
+        <div className="stack side-main">
+          <div className="card stack-sm" id="sec-footage">
+            <strong>Os vídeos são os originais da câmera?</strong>
+            <p className="xs muted">Filmagem original, em velocidade normal. Câmera lenta, timelapse e vídeos editados ou reexportados não são suportados.</p>
+            <div className="row" style={{ gap: 8 }}>
               <button className="btn small" aria-pressed={p.footageOk === true} onClick={() => update((x) => ({ ...x, footageOk: true }))}>Sim, originais</button>
               <button className="btn small" aria-pressed={p.footageOk === false} onClick={() => update((x) => ({ ...x, footageOk: false }))}>Não ou não sei</button>
             </div>
             {p.footageOk === false && <Notice tone="error" title="Este fluxo precisa da filmagem original.">Selecione os arquivos copiados direto da câmera. Vídeos editados perdem a referência de horário.</Notice>}
           </div>
-        </div>
 
-        <div className="stack">
           {onlyZone.length > 0 && (
             <div className="notice warn stack-sm" role="status">
               <strong>{onlyZone.length === 1 ? 'Falta só o fuso de 1 clipe.' : `Falta só o fuso de ${onlyZone.length} clipes.`}</strong>
               <span className="small">Data e horário foram lidos dos metadados. Informe em qual fuso a câmera gravou; o restante não precisa ser digitado.</span>
               <div className="row" style={{ alignItems: 'end' }}>
                 <label className="field" style={{ flex: 1, minWidth: 220 }}>Fuso da gravação
-                  <ZoneSelect value={bulkTz} onChange={setBulkTz} at={act.sessionStart} />
+                  <ZoneSelect value={bulkTz} onChange={setBulkTz} at={refInstant(p, onlyZone[0])} />
                 </label>
                 <button className="btn" disabled={!bulkTz} onClick={() => update((x) => applyZoneToPending(x, bulkTz))}>Aplicar</button>
               </div>
-              {actZone && !bulkTz && (
+              {act && actZone && !bulkTz && (
                 <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => setBulkTz(actZone)}>
                   Usar o fuso registrado na atividade ({fmtOffset(act.localOffsetMin!)})
                 </button>
@@ -103,95 +134,64 @@ export function StepDiagnosis(props: StepCtx & { canNext: boolean }) {
           )}
           <div className="clip-list" role="list">
             {p.clips.map((c) => (
-              <button key={c.id} className="clip-item" aria-pressed={c.id === sel?.id} onClick={() => setSelId(c.id)} role="listitem">
+              <button key={c.id} className="clip-item" aria-pressed={c.id === sel?.id} onClick={() => update((x) => ({ ...x, focusClipId: c.id }))} role="listitem">
                 <span className="row between"><span className="n">{c.name}</span><StatusPill status={statuses.get(c.id)!} /></span>
                 <span className="small muted num">
-                  {c.confirmed ? `${fmtInstant(c.confirmed.startMs, c.confirmed.timeZone, true)} (${fmtOffset(tzOffsetMinutes(c.confirmed.timeZone, c.confirmed.startMs))})` : c.pending?.date && c.pending.time ? `Lido: ${fmtDateBR(c.pending.date)} ${fmtTimeHMS(c.pending.time)} · falta ${needsText(c)}` : c.metaStatus === 'reading' ? 'Lendo metadados…' : `Falta ${needsText(c)}`}
+                  {c.confirmed ? `${fmtInstant(c.confirmed.startMs, c.confirmed.timeZone, true)} (${fmtOffset(tzOffsetMinutes(c.confirmed.timeZone, c.confirmed.startMs))})` : c.pending?.date && c.pending.time ? `Lido: ${fmtDateBR(c.pending.date)} ${fmtTimeHMS(c.pending.time)} · falta ${missingWords(c)}` : c.metaStatus === 'reading' ? 'Lendo metadados…' : `Falta ${missingWords(c)}`}
                   {c.durationS ? ` · ${fmtDur(c.durationS)}` : ''}
                 </span>
               </button>
             ))}
           </div>
-          {sel && <ClipTimeEditor key={sel.id + (sel.confirmed?.startMs ?? '') + sel.editing + (sel.pending ? JSON.stringify(sel.pending) : '') + (sel.durationS ?? '')} {...props} clip={sel} />}
+          {sel && <ClipTimeEditor key={editorSig(sel)} {...props} clip={sel} />}
         </div>
       </div>
 
+      <NeedsPanel needs={props.nextNeeds} attempted={props.attempted} target="Sincronização" onAction={props.runAction} />
       <div className="footer-bar" style={{ margin: '0 -24px -24px' }}>
         <button className="btn ghost" onClick={() => props.setStep(0)}>Voltar</button>
-        <span className="small muted">
-          {p.footageOk !== true ? 'Confirme que os vídeos são originais.' : !props.canNext ? 'Resolva o horário de ao menos um clipe.' : p.clips.some((c) => !c.confirmed) ? 'Clipes pendentes ficam fora da geração até ter horário.' : 'Horários prontos.'}
-        </span>
-        <button className="btn primary" disabled={!props.canNext} onClick={() => props.setStep(2)}>Sincronizar</button>
+        <span className="small muted">{blocked ? 'Resolva os itens acima para sincronizar.' : 'Horários digitados são aplicados ao continuar.'}</span>
+        <button className="btn primary" onClick={() => props.go(2)}>Sincronizar</button>
       </div>
     </>
   );
 }
 
-function needsText(c: Clip): string {
-  const n = c.pending?.needs ?? [];
-  const words = n.map((k) => ({ date: 'data', time: 'horário', tz: 'fuso', duration: 'duração' })[k]);
-  return words.length ? words.join(', ') : 'horário';
-}
-
 /** Formulário condicional (seção 4.3): mostra o que foi lido e pede só o que falta; "Editar horário" preserva o extraído. */
-export function ClipTimeEditor({ p, updateClip, clip }: StepCtx & { clip: Clip }) {
-  const act = p.activity!;
+export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCtx & { clip: Clip }) {
+  const act = p.activity;
+  const at = refInstant(p, clip);
   const editing = clip.editing;
   const pend = clip.pending;
-  const base = (() => {
-    if (clip.confirmed) {
-      const w = instantToWallClock(clip.confirmed.startMs, clip.confirmed.timeZone);
-      return { date: { y: w.y, mo: w.mo, d: w.d } as WallDate | undefined, time: { h: w.h, mi: w.mi, s: w.s } as WallTime | undefined, tz: clip.confirmed.timeZone };
-    }
-    return { date: pend?.date, time: pend?.time, tz: '' };
-  })();
+  const base = editorBase(clip);
+  const d = liveDraft(clip, drafts) ?? initialDraft(clip);
+  const set = (patch: Partial<TimeDraft>) => setDraft(clip.id, { ...d, ...patch, sig: editorSig(clip) });
   const needs = new Set(editing ? [] : pend?.needs ?? []);
-  const [dateTxt, setDateTxt] = useState(base.date ? fmtDateBR(base.date) : '');
-  const [timeTxt, setTimeTxt] = useState(base.time ? fmtTimeHMS(base.time) : '');
-  const [tz, setTz] = useState(base.tz);
-  const [durTxt, setDurTxt] = useState(clip.durationS ? String(Math.round(clip.durationS * 1000) / 1000) : '');
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [open, setOpen] = useState<Partial<Record<DraftField, boolean>>>({});
   const [err, setErr] = useState<string | null>(null);
 
-  const showField = (k: 'date' | 'time' | 'tz' | 'duration') => editing || needs.has(k) || !!open[k]
+  const showField = (k: DraftField) => editing || needs.has(k) || !!open[k]
     || (k === 'tz' && !base.tz) || (k === 'date' && !base.date) || (k === 'time' && !base.time) || (k === 'duration' && !clip.durationS);
   const cov = coverageOf(p, clip);
   const needsInput = !clip.confirmed || !clip.durationS;
 
   const apply = () => {
-    const d = parseDateBR(dateTxt);
-    const t = parseTimeHMS(timeTxt);
-    const dur = parseDur(durTxt);
-    if (!d) return setErr('Informe uma data válida no formato DD/MM/AAAA.');
-    if (!t) return setErr('Informe o horário com segundos, no formato HH:MM:SS (24 h). Ex.: 11:41:26.');
-    if (!tz) return setErr('Escolha o fuso em que a câmera gravou.');
-    if (dur === null || !(dur > 0)) return setErr('Informe uma duração positiva, por exemplo 30:21.');
+    const r = applyDraft(clip, d);
+    if (!r.ok) { setErr(r.error); setOpen((o) => ({ ...o, [r.field]: true })); return; }
     setErr(null);
-    const startMs = wallClockToInstant({ ...d, ...t }, tz);
-    const same = (a?: object, b?: object) => JSON.stringify(a) === JSON.stringify(b);
-    const prev = clip.confirmed?.fields;
-    const fields = {
-      date: (base.date && same(base.date, d) ? prev?.date ?? 'auto' : 'manual') as 'auto' | 'manual',
-      time: (base.time && same(base.time, t) ? prev?.time ?? 'auto' : 'manual') as 'auto' | 'manual',
-      tz: (base.tz && base.tz === tz ? prev?.tz ?? 'manual' : 'manual') as 'auto' | 'manual',
-    };
-    updateClip(clip.id, (c) => ({
-      ...c, editing: false, pending: null,
-      confirmed: { startMs, timeZone: tz, source: c.confirmed?.source ?? pend?.source ?? 'Manual', raw: c.extractedRaw ?? pend?.raw, fields },
-      durationS: dur, durationSource: c.durationS && Math.abs(c.durationS - dur) < 0.001 ? c.durationSource : 'manual',
-      result: undefined, resultKey: undefined,
-    }));
+    setDraft(clip.id, null);
+    updateClip(clip.id, (c) => { const r2 = applyDraft(c, d); return r2.ok ? r2.clip : c; });
   };
 
   const endPreview = (() => {
-    const d = parseDateBR(dateTxt), t = parseTimeHMS(timeTxt), dur = parseDur(durTxt);
-    if (!d || !t || !tz || dur === null || !(dur > 0)) return null;
-    const s = wallClockToInstant({ ...d, ...t }, tz);
+    const dt = parseDateBR(d.date), t = parseTimeHMS(d.time), dur = parseDur(d.dur);
+    if (!dt || !t || !d.tz || dur === null || !(dur > 0)) return null;
+    const s = wallClockToInstant({ ...dt, ...t }, d.tz);
     return { end: s + dur * 1000, utc: new Date(s).toISOString().replace('.000Z', ' UTC').replace('T', ' ') };
   })();
 
   return (
-    <div className="card stack">
+    <div className="card stack" id="clip-editor">
       <div className="row between">
         <div>
           <span className="kind video">Clipe de vídeo</span>
@@ -229,27 +229,27 @@ export function ClipTimeEditor({ p, updateClip, clip }: StepCtx & { clip: Clip }
 
           <div className="grid-2" style={{ gap: 12 }}>
             <FieldOrValue label="Data original do vídeo" show={showField('date')} required={needs.has('date')} value={base.date ? fmtDateBR(base.date) : ''} onOpen={() => setOpen((o) => ({ ...o, date: true }))}>
-              <input type="text" inputMode="numeric" value={dateTxt} onChange={(e) => setDateTxt(maskDate(e.target.value))} placeholder="DD/MM/AAAA" />
+              <input type="text" inputMode="numeric" value={d.date} onChange={(e) => set({ date: maskDate(e.target.value) })} placeholder="DD/MM/AAAA" />
             </FieldOrValue>
             <FieldOrValue label="Horário original de início do vídeo" show={showField('time')} required={needs.has('time')} value={base.time ? fmtTimeHMS(base.time) : ''} onOpen={() => setOpen((o) => ({ ...o, time: true }))}>
-              <input type="text" inputMode="numeric" value={timeTxt} onChange={(e) => setTimeTxt(maskTime(e.target.value))} placeholder="HH:MM:SS (ex.: 11:41:26)" />
+              <input type="text" inputMode="numeric" value={d.time} onChange={(e) => set({ time: maskTime(e.target.value) })} placeholder="HH:MM:SS (ex.: 11:41:26)" />
             </FieldOrValue>
             <FieldOrValue label="Fuso da gravação" show={showField('tz')} required={needs.has('tz')} value={base.tz} onOpen={() => setOpen((o) => ({ ...o, tz: true }))}>
-              <ZoneSelect value={tz} onChange={setTz} at={act.sessionStart} />
+              <ZoneSelect value={d.tz} onChange={(v) => set({ tz: v })} at={at} />
             </FieldOrValue>
             <FieldOrValue label="Duração do vídeo" show={showField('duration')} required={!clip.durationS} value={clip.durationS ? fmtDur(clip.durationS) : ''} onOpen={() => setOpen((o) => ({ ...o, duration: true }))}>
-              <input type="text" inputMode="decimal" value={durTxt} onChange={(e) => setDurTxt(e.target.value)} placeholder="mm:ss ou segundos" />
+              <input type="text" inputMode="decimal" value={d.dur} onChange={(e) => set({ dur: e.target.value })} placeholder="mm:ss ou segundos" />
             </FieldOrValue>
           </div>
-          {!tz && act.localOffsetMin !== undefined && showField('tz') && (
-            <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => setTz(zoneForOffset(act.localOffsetMin!, act.sessionStart))}>Usar o fuso registrado na atividade ({fmtOffset(act.localOffsetMin)})</button>
+          {!d.tz && act && act.localOffsetMin !== undefined && showField('tz') && (
+            <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => set({ tz: zoneForOffset(act.localOffsetMin!, act.sessionStart) })}>Usar o fuso registrado na atividade ({fmtOffset(act.localOffsetMin)})</button>
           )}
-          {endPreview && <span className="small num">Fim calculado: {fmtInstant(endPreview.end, tz, true)} · início em {endPreview.utc}</span>}
+          {endPreview && <span className="small num">Fim calculado: {fmtInstant(endPreview.end, d.tz, true)} · início em {endPreview.utc}</span>}
           <p className="xs muted">Consulte a data e o horário de início nas informações do vídeo original, na câmera ou no editor. Não use a data de cópia ou exportação. Não é necessário enviar um print.</p>
           {err && <Notice tone="error" title={err} />}
           <div className="row">
             <button className="btn" onClick={apply}>Aplicar horário</button>
-            {editing && <button className="btn ghost" onClick={() => updateClip(clip.id, (c) => ({ ...c, editing: false }))}>Cancelar</button>}
+            {editing && <button className="btn ghost" onClick={() => { setDraft(clip.id, null); updateClip(clip.id, (c) => ({ ...c, editing: false })); }}>Cancelar</button>}
           </div>
         </div>
       )}

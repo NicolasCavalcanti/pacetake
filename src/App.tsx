@@ -1,80 +1,40 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Activity, DestinationId, FitAnalysisError } from './core/types';
-import { computeCoverage, type Coverage, type DeriveResult } from './core/engine';
+import type { DeriveResult } from './core/engine';
 import { readMp4Meta } from './core/mp4';
 import { groupFiles, parseCameraName, VIDEO_EXTS } from './core/naming';
-import { browserTimeZone, wallClockToInstant } from './core/time';
-import { resolveStart, type StartResolution } from './core/startTime';
-import { Logo } from './ui/common';
-import { clipStatus, isTimed, newId, type Clip, type ClipStatus } from './ui/model';
+import { resolveStart } from './core/startTime';
+import { Logo, Notice } from './ui/common';
+import { clipStatus, newId, type Clip, type ClipStatus } from './ui/model';
+import {
+  applyResolution, coverageOf, effectiveDelta, emptyProject, leaveDiagnosis, MAX_CLIPS, needsFor, reachableStep, resultKey, STEPS,
+  type Drafts, type NeedAction, type Project, type StepCtx, type TimeDraft,
+} from './ui/project';
 import { useFitWorker } from './ui/useFitWorker';
 import { StepFiles } from './ui/StepFiles';
 import { StepDiagnosis } from './ui/StepDiagnosis';
 import { StepSync } from './ui/StepSync';
 import { StepResult } from './ui/StepResult';
 
-export const MAX_CLIPS = 10;
 type Theme = 'system' | 'light' | 'dark';
-
-export interface Project {
-  destination: DestinationId | null;
-  activity: Activity | null;
-  fitError: FitAnalysisError | null;
-  fitLoading: boolean;
-  clips: Clip[];
-  timeZone: string;
-  focusClipId: string | null;
-  globalDelta: number;
-  footageOk: boolean | null;
-  companions: File[];
-}
-
-const emptyProject = (): Project => ({
-  destination: null, activity: null, fitError: null, fitLoading: false, clips: [],
-  timeZone: browserTimeZone(), focusClipId: null, globalDelta: 0, footageOk: null, companions: [],
-});
-
-export const effectiveDelta = (p: Project, c: Clip) => c.deltaOverride ?? p.globalDelta;
-
-export function resultKey(p: Project, c: Clip): string | null {
-  if (!p.activity || !p.destination || !c.confirmed || !c.durationS || c.editing) return null;
-  return [p.activity.sha256, p.destination, c.confirmed.startMs, c.durationS, effectiveDelta(p, c), c.confirmed.timeZone, c.allowPartial].join('|');
-}
-
-export function coverageOf(p: Project, c: Clip): Coverage | null {
-  if (!p.activity || !isTimed(c)) return null;
-  return computeCoverage(p.activity, { startMs: c.confirmed!.startMs, durationS: c.durationS!, deltaS: effectiveDelta(p, c) });
-}
 
 const REEXPORT_HINT = /(lavf|ffmpeg|handbrake|capcut|premiere|davinci|imovie|final cut|vn video|inshot|adobe)/i;
 
-/** Aplica uma resolução de início ao clipe: automática quando inequívoca; senão fica pendente com o que foi lido. */
-function applyResolution(c: Clip, r: StartResolution): Clip {
-  if (r.kind === 'resolved') {
-    return { ...c, extractedRaw: r.raw, pending: null,
-      confirmed: { startMs: r.instant, timeZone: r.timeZone, source: r.source, raw: r.raw, fields: { date: 'auto', time: 'auto', tz: 'auto' } } };
-  }
-  return { ...c, extractedRaw: r.raw, confirmed: null,
-    pending: { date: r.date, time: r.time, needs: r.needs, reason: r.reason, review: r.review, source: r.source, raw: r.raw } };
+/** Leva o foco ao campo mais útil dentro de um bloco (o primeiro vazio, num formulário). */
+function focusInside(el: HTMLElement) {
+  if (el.matches('input, select, button, textarea, [tabindex]')) { el.focus({ preventScroll: true }); return; }
+  const fields = [...el.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input:not([type=file]):not([type=checkbox]), select')];
+  const target = fields.find((f) => !f.value) ?? el.querySelector<HTMLElement>('button, input:not([type=file]), select');
+  target?.focus({ preventScroll: true });
 }
-
-/** Completa o fuso dos clipes que só aguardam essa informação (CA27). */
-export function applyZoneToPending(p: Project, tz: string): Project {
-  return { ...p, clips: p.clips.map((c) => {
-    const q = c.pending;
-    if (c.confirmed || !q || q.review || !q.date || !q.time || q.needs.some((n) => n !== 'tz')) return c;
-    const startMs = wallClockToInstant({ ...q.date, ...q.time }, tz);
-    return { ...c, pending: null, result: undefined, resultKey: undefined,
-      confirmed: { startMs, timeZone: tz, source: q.source, raw: q.raw, fields: { date: 'auto', time: 'auto', tz: 'manual' } } };
-  }) };
-}
-
-export const needsOnlyZone = (c: Clip) => !c.confirmed && !!c.pending && !c.pending.review && !!c.pending.date && !!c.pending.time && c.pending.needs.every((n) => n === 'tz');
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() => { try { return (localStorage.getItem('pt-theme') as Theme) || 'system'; } catch { return 'system'; } });
-  const [step, setStep] = useState(0);
+  const [step, setStepRaw] = useState(0);
   const [p, setP] = useState<Project>(emptyProject);
+  const [drafts, setDrafts] = useState<Drafts>({});
+  /** tentativa de avançar com pendências: destaca a lista do que falta */
+  const [attempt, setAttempt] = useState<{ from: number; target: number } | null>(null);
+  const [scrollReq, setScrollReq] = useState<{ id: string; n: number } | null>(null);
   const [processing, setProcessing] = useState<{ done: number; total: number } | null>(null);
   const [pendingFit, setPendingFit] = useState<File | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -92,10 +52,27 @@ export default function App() {
     return () => mq.removeEventListener('change', apply);
   }, [theme]);
 
+  // Nova etapa começa no topo; um pedido de rolagem (ir até um campo) vem depois e prevalece.
+  useEffect(() => { window.scrollTo(0, 0); }, [step]);
+  useEffect(() => {
+    if (!scrollReq) return;
+    const el = document.getElementById(scrollReq.id);
+    if (!el) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    focusInside(el);
+  }, [scrollReq]);
+  const scrollToId = useCallback((id: string) => setScrollReq((r) => ({ id, n: (r?.n ?? 0) + 1 })), []);
+
   const update = useCallback((fn: (p: Project) => Project) => setP(fn), []);
   const updateClip = useCallback((id: string, fn: (c: Clip) => Clip) => {
     setP((prev) => ({ ...prev, clips: prev.clips.map((c) => (c.id === id ? fn(c) : c)) }));
   }, []);
+  const setDraft = useCallback((id: string, d: TimeDraft | null) => setDrafts((all) => {
+    const next = { ...all };
+    if (d) next[id] = d; else delete next[id];
+    return next;
+  }), []);
 
   // --- FIT ---------------------------------------------------------------------------------
   const loadFit = useCallback(async (file: File) => {
@@ -114,7 +91,7 @@ export default function App() {
   const selectFit = useCallback((file: File) => {
     if (p.activity) setPendingFit(file);
     else void loadFit(file);
-  }, [p.activity, p.clips, loadFit]);
+  }, [p.activity, loadFit]);
 
   // --- Vídeos ------------------------------------------------------------------------------
   const readMeta = useCallback(async (clip: Clip) => {
@@ -189,14 +166,16 @@ export default function App() {
     setP((prev) => {
       const target = prev.clips.find((c) => c.id === id);
       const comp = prev.companions.filter((f) => !target?.files.some((x) => x.name === f.name));
-      return { ...prev, clips: prev.clips.filter((c) => c.id !== id), companions: comp };
+      return { ...prev, clips: prev.clips.filter((c) => c.id !== id), companions: comp, focusClipId: prev.focusClipId === id ? null : prev.focusClipId };
     });
-  }, []);
+    setDraft(id, null);
+  }, [setDraft]);
 
   const clearProject = useCallback(() => {
     worker.reset();
     setP({ ...emptyProject(), destination: p.destination });
-    setStep(0); setNotice(null); setPendingFit(null); setProcessing(null);
+    setDrafts({}); setAttempt(null);
+    setStepRaw(0); setNotice(null); setPendingFit(null); setProcessing(null);
   }, [worker, p.destination]);
 
   // --- Geração ----------------------------------------------------------------------------
@@ -210,7 +189,6 @@ export default function App() {
       timing: { startMs: c.confirmed!.startMs, durationS: c.durationS!, deltaS: effectiveDelta(p, c) },
     }));
     const keys = new Map(p.clips.map((c) => [c.id, resultKey(p, c)]));
-    // nomes de arquivos únicos
     setProcessing({ done: 0, total: jobs.length });
     try {
       const outcome = await worker.derive(jobs, (clipId: string, result: DeriveResult, index: number, total: number) => {
@@ -242,17 +220,68 @@ export default function App() {
   }, [p.clips]);
 
   // --- Navegação ---------------------------------------------------------------------------
-  const timedClips = p.clips.filter(isTimed);
-  const canStep = [
-    true,
-    !!p.destination && !!p.activity && p.clips.length > 0,
-    !!p.destination && !!p.activity && timedClips.length > 0 && p.footageOk === true,
-    !!p.activity && timedClips.some((c) => { const s = statuses.get(c.id); return s === 'pronto' || s === 'gerado'; }),
-  ];
-  const maxStep = canStep.lastIndexOf(true) >= 0 ? canStep.reduce((acc, ok, i) => (ok && acc === i - 1 ? i : acc), 0) : 0;
-  const STEPS = ['Arquivos', 'Diagnóstico', 'Sincronização', 'Resultado'];
+  // Os botões de avançar nunca ficam desativados: sem pendências, avançam; com pendências,
+  // a lista do que falta aparece em destaque, cada item com um botão para resolver.
+  const toStep = useCallback((n: number) => { setAttempt(null); setStepRaw(n); }, []);
 
-  const ctx = { p, update, updateClip, statuses, coverages, setStep, notice, setNotice };
+  const go = useCallback((target: number, base?: Project) => {
+    const cur = base ?? p;
+    if (target <= step) { if (base) setP(base); toStep(target); return; }
+    const reach = reachableStep(step, target, cur, drafts);
+    let next = cur;
+    if (reach >= 2) {
+      // saindo do diagnóstico: vale o que foi digitado e é válido, mesmo sem clicar em Aplicar
+      const l = leaveDiagnosis(cur, drafts);
+      next = l.p;
+      setDrafts(l.drafts);
+    }
+    if (next !== p) setP(next);
+    if (reach > step) {
+      setStepRaw(reach);
+      if (reach < target) { setAttempt({ from: reach, target }); scrollToId('next-needs'); } else setAttempt(null);
+    } else {
+      setAttempt({ from: step, target });
+      scrollToId('next-needs');
+    }
+  }, [p, step, drafts, toStep, scrollToId]);
+
+  const runAction = useCallback((a: NeedAction) => {
+    // resolver a última pendência depois de uma tentativa continua o avanço; se ainda houver
+    // algo pendente (mesmo que não impeça), a pessoa fica na etapa e decide quando seguir
+    const resolve = (next: Project) => {
+      const clear = !!attempt && attempt.from === step
+        && Array.from({ length: attempt.target - step }, (_, i) => needsFor(step + 1 + i, next, drafts)).every((n) => n.length === 0);
+      if (clear) go(attempt!.target, next); else setP(next);
+    };
+    switch (a.kind) {
+      case 'dest': if (step === 1) scrollToId('dest-select'); else { toStep(0); scrollToId('sec-dest'); } return;
+      case 'fit': if (step === 1) scrollToId('sec-activity'); else { toStep(0); scrollToId('sec-fit'); } return;
+      case 'videos': toStep(0); scrollToId('sec-vid'); return;
+      case 'footage-yes': resolve({ ...p, footageOk: true }); return;
+      case 'footage-review': if (step !== 1) toStep(1); scrollToId('sec-footage'); return;
+      case 'clip':
+        setP((x) => ({ ...x, focusClipId: a.clipId }));
+        if (step !== 1) toStep(1);
+        scrollToId('clip-editor');
+        return;
+      case 'revise':
+        setP((x) => ({ ...x, focusClipId: a.clipId, clips: x.clips.map((c) => (c.id === a.clipId ? { ...c, editing: true } : c)) }));
+        if (step !== 1) toStep(1);
+        scrollToId('clip-editor');
+        return;
+      case 'partial': resolve({ ...p, clips: p.clips.map((c) => (c.id === a.clipId ? { ...c, allowPartial: true } : c)) }); return;
+    }
+  }, [attempt, step, p, drafts, go, toStep, scrollToId]);
+
+  const nextNeeds = useMemo(() => (step < 3 ? needsFor(step + 1, p, drafts) : []), [step, p, drafts]);
+  const reachable = useMemo(() => reachableStep(0, 3, p, drafts), [p, drafts]);
+
+  const ctx: StepCtx = {
+    p, update, updateClip, statuses, coverages, setStep: toStep, notice, setNotice,
+    drafts, setDraft, go, runAction, nextNeeds, attempted: !!attempt && attempt.from === step,
+  };
+
+  const missingBasics = !p.activity || !p.destination;
 
   return (
     <div className="app">
@@ -274,18 +303,27 @@ export default function App() {
           </div>
         </header>
         <nav className="steps" aria-label="Etapas">
-          {STEPS.map((s, i) => (
-            <button key={s} aria-current={step === i ? 'step' : undefined} className={i < step ? 'done' : ''} disabled={i > maxStep} onClick={() => setStep(i)}>
-              <span className="dot num">{i < step ? '✓' : i + 1}</span><span className="txt">{s}</span>
-            </button>
-          ))}
+          {STEPS.map((s, i) => {
+            const locked = i > step && i > reachable;
+            return (
+              <button key={s} aria-current={step === i ? 'step' : undefined} className={`${i < step ? 'done' : ''} ${locked ? 'locked' : ''}`}
+                title={locked ? 'Ver o que falta para abrir esta etapa' : undefined} onClick={() => go(i)}>
+                <span className="dot num">{i < step ? '✓' : i + 1}</span><span className="txt">{s}</span>
+              </button>
+            );
+          })}
         </nav>
         <main className="content">
           {step === 0 && <StepFiles {...ctx} onFit={selectFit} pendingFit={pendingFit} confirmFit={() => pendingFit && loadFit(pendingFit)} cancelFit={() => setPendingFit(null)}
-            onVideos={addVideos} onManual={addManual} onRemove={removeClip} canNext={canStep[1]} />}
-          {step === 1 && <StepDiagnosis {...ctx} canNext={canStep[2]} />}
-          {step === 2 && <StepSync {...ctx} canNext={canStep[3]} />}
-          {step === 3 && <StepResult {...ctx} generate={generate} cancel={cancel} processing={processing} />}
+            onVideos={addVideos} onManual={addManual} onRemove={removeClip} />}
+          {step === 1 && <StepDiagnosis {...ctx} onFit={selectFit} />}
+          {step >= 2 && missingBasics && (
+            <Notice tone="warn" title="Falta a atividade FIT ou o destino." action={<button className="btn small" onClick={() => toStep(1)}>Voltar ao diagnóstico</button>}>
+              Escolha os dois no diagnóstico para continuar.
+            </Notice>
+          )}
+          {step === 2 && !missingBasics && <StepSync {...ctx} />}
+          {step === 3 && !missingBasics && <StepResult {...ctx} generate={generate} cancel={cancel} processing={processing} />}
         </main>
       </div>
       <footer className="app-foot">
@@ -294,14 +332,3 @@ export default function App() {
     </div>
   );
 }
-
-export type StepCtx = {
-  p: Project;
-  update: (fn: (p: Project) => Project) => void;
-  updateClip: (id: string, fn: (c: Clip) => Clip) => void;
-  statuses: Map<string, ClipStatus>;
-  coverages: Map<string, Coverage | null>;
-  setStep: (n: number) => void;
-  notice: string | null;
-  setNotice: (s: string | null) => void;
-};

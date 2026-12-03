@@ -5,21 +5,28 @@ import type { Activity, FitAnalysisError } from '../core/types';
 import type { DeriveInput, DeriveResult } from '../core/engine';
 
 type Job = Omit<DeriveInput, 'activity'> & { clipId: string };
+type Analyzed = { activity?: Activity; error?: FitAnalysisError };
 
 /** Interface mínima comum ao Worker real e ao processamento na página. */
 interface Proc {
   postMessage(msg: WorkerRequest, transfer?: Transferable[]): void;
-  addEventListener(t: 'message', fn: (ev: MessageEvent) => void): void;
-  removeEventListener(t: 'message', fn: (ev: MessageEvent) => void): void;
+  addEventListener(t: 'message' | 'error', fn: (ev: MessageEvent) => void): void;
+  removeEventListener(t: 'message' | 'error', fn: (ev: MessageEvent) => void): void;
   terminate(): void;
   cancelPending?: () => void;
+  inPage?: boolean;
 }
+
+/** Tempo máximo para o Worker ler a atividade antes de tentar na própria página. */
+const ANALYZE_TIMEOUT_MS = 20000;
+class StallError extends Error {}
 
 function inPageProcessor(): Proc {
   const target = new EventTarget();
   let alive = true;
   const handle = createProcessor((msg) => { if (alive) target.dispatchEvent(new MessageEvent('message', { data: msg })); });
   return {
+    inPage: true,
     postMessage: (msg) => { setTimeout(() => void handle(msg), 0); },
     addEventListener: (t, fn) => target.addEventListener(t, fn as EventListener),
     removeEventListener: (t, fn) => target.removeEventListener(t, fn as EventListener),
@@ -60,34 +67,52 @@ export function useFitWorker() {
   useEffect(() => { void spawn(); return () => ref.current?.terminate(); }, [spawn]);
   const get = useCallback(async () => ref.current ?? spawn(), [spawn]);
 
-  const analyze = useCallback(async (bytes: ArrayBuffer, name: string) => {
-    const w = await get();
-    const id = ++reqId.current;
+  const analyze = useCallback(async (bytes: ArrayBuffer, name: string): Promise<Analyzed> => {
     lastFit.current = { bytes: bytes.slice(0), name };
-    return new Promise<{ activity?: Activity; error?: FitAnalysisError }>((resolve, reject) => {
+    const run = (w: Proc, buf: ArrayBuffer, timeoutMs: number) => new Promise<Analyzed>((resolve, reject) => {
+      const id = ++reqId.current;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const cleanup = () => { clearTimeout(timer); w.removeEventListener('message', onMsg); w.removeEventListener('error', onErr); };
       const onMsg = (ev: MessageEvent) => {
-        if (ev.data.id !== id) return;
-        w.removeEventListener('message', onMsg);
+        if (ev.data?.id !== id) return;
+        cleanup();
         if (ev.data.type === 'error') reject(new Error(ev.data.message)); else resolve(ev.data);
       };
+      const onErr = () => { cleanup(); reject(new StallError('O processamento em segundo plano parou.')); };
       w.addEventListener('message', onMsg);
-      w.postMessage({ type: 'analyze', id, bytes, name }, [bytes]);
+      w.addEventListener('error', onErr);
+      if (timeoutMs) timer = setTimeout(() => { cleanup(); reject(new StallError('A leitura demorou demais.')); }, timeoutMs);
+      w.postMessage({ type: 'analyze', id, bytes: buf, name }, [buf]);
     });
+    const w = await get();
+    try {
+      return await run(w, bytes, w.inPage ? 0 : ANALYZE_TIMEOUT_MS);
+    } catch (e) {
+      if (!(e instanceof StallError) || w.inPage) throw e;
+      // o Worker travou ou caiu (memória, navegador restrito): lê na própria página
+      w.terminate();
+      const local = inPageProcessor();
+      ref.current = local;
+      return run(local, lastFit.current.bytes.slice(0), 0);
+    }
   }, [get]);
 
   const derive = useCallback(async (jobs: Job[], onResult: (clipId: string, r: DeriveResult, index: number, total: number) => void) => {
     const w = await get();
     const id = ++reqId.current;
     return new Promise<'done' | 'cancelled'>((resolve, reject) => {
+      const cleanup = () => { w.removeEventListener('message', onMsg); w.removeEventListener('error', onErr); };
       const onMsg = (ev: MessageEvent) => {
         const d = ev.data;
-        if (d.id !== id) return;
+        if (d?.id !== id) return;
         if (d.type === 'derived') onResult(d.clipId, d.result, d.index, d.total);
-        else if (d.type === 'done') { w.removeEventListener('message', onMsg); resolve('done'); }
-        else if (d.type === 'error') { w.removeEventListener('message', onMsg); reject(new Error(d.message)); }
+        else if (d.type === 'done') { cleanup(); resolve('done'); }
+        else if (d.type === 'error') { cleanup(); reject(new Error(d.message)); }
       };
+      const onErr = () => { cleanup(); reject(new Error('O processamento em segundo plano parou. Tente gerar de novo.')); };
       w.addEventListener('message', onMsg);
-      w.cancelPending = () => { w.removeEventListener('message', onMsg); resolve('cancelled'); };
+      w.addEventListener('error', onErr);
+      w.cancelPending = () => { cleanup(); resolve('cancelled'); };
       w.postMessage({ type: 'derive', id, jobs });
     });
   }, [get]);

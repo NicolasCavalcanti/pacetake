@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { effectiveDelta, type StepCtx } from '../App';
+import { effectiveDelta, type StepCtx } from './project';
 import { destinationById } from '../core/destinations';
 import { activityWindow, sampleAt, samplesInWindow, type Coverage } from '../core/engine';
 import { fmtDelta, fmtDur, fmtSpan, fmtInstant, parseDur, instantToWallClock, wallClockToInstant } from '../core/time';
 import type { Activity } from '../core/types';
-import { Axis, Notice, Pill, StatusPill } from './common';
+import { Axis, NeedsPanel, Notice, Pill, StatusPill } from './common';
 import { isTimed, type Clip } from './model';
 
 const pct = (v: number) => `${Math.max(0, Math.min(100, v * 100))}%`;
@@ -13,13 +13,13 @@ function ticksFor(start: number, end: number, fmt: (t: number) => string, n = 5)
   return Array.from({ length: n }, (_, i) => ({ pos: i / (n - 1), label: fmt(start + ((end - start) * i) / (n - 1)) }));
 }
 
-export function StepSync(props: StepCtx & { canNext: boolean }) {
+export function StepSync(props: StepCtx) {
   const { p, update, statuses, coverages } = props;
   const act = p.activity!;
   const dest = destinationById(p.destination!);
   const timed = p.clips.filter(isTimed).sort((a, b) => a.confirmed!.startMs - b.confirmed!.startMs);
-  const [selId, setSelId] = useState(timed[0]?.id);
-  const sel = timed.find((c) => c.id === selId) ?? timed[0];
+  const sel = timed.find((c) => c.id === p.focusClipId) ?? timed[0];
+  const setSelId = (id: string) => update((x) => ({ ...x, focusClipId: id }));
   const [deltaText, setDeltaText] = useState(String(p.globalDelta));
   useEffect(() => setDeltaText(String(p.globalDelta)), [p.globalDelta]);
 
@@ -113,10 +113,11 @@ export function StepSync(props: StepCtx & { canNext: boolean }) {
         {sel && <ClipSync key={sel.id} {...props} clip={sel} cov={coverages.get(sel.id) ?? null} />}
       </div>
 
+      <NeedsPanel needs={props.nextNeeds} attempted={props.attempted} target="Resultado" onAction={props.runAction} />
       <div className="footer-bar" style={{ margin: '0 -24px -24px' }}>
         <button className="btn ghost" onClick={() => props.setStep(1)}>Voltar</button>
         <span className="small muted">O FIT será preparado para {dest.label}. Depois, importe-o junto ao vídeo no destino.</span>
-        <button className="btn primary" disabled={!props.canNext} onClick={() => props.setStep(3)}>Revisar e gerar</button>
+        <button className="btn primary" onClick={() => props.go(3)}>Revisar e gerar</button>
       </div>
     </>
   );

@@ -56,7 +56,7 @@ export interface Clip {
 }
 
 export type ClipStatus =
-  | 'lendo' | 'aguardando-horario' | 'precisa-revisao' | 'aguardando-duracao' | 'editando'
+  | 'lendo' | 'aguardando-horario' | 'precisa-revisao' | 'aguardando-duracao' | 'editando' | 'aguardando-atividade'
   | 'sem-correspondencia' | 'cobertura-parcial' | 'pronto' | 'processando' | 'gerado' | 'erro-exportacao';
 
 export const STATUS_LABEL: Record<ClipStatus, string> = {
@@ -65,6 +65,7 @@ export const STATUS_LABEL: Record<ClipStatus, string> = {
   'precisa-revisao': 'Precisa de revisão',
   'aguardando-duracao': 'Aguardando duração',
   editando: 'Edição pendente',
+  'aguardando-atividade': 'Aguardando atividade',
   'sem-correspondencia': 'Sem correspondência',
   'cobertura-parcial': 'Cobertura parcial',
   pronto: 'Pronto para gerar',
@@ -74,7 +75,7 @@ export const STATUS_LABEL: Record<ClipStatus, string> = {
 };
 
 export const STATUS_TONE: Record<ClipStatus, 'warn' | 'error' | 'info' | 'success'> = {
-  lendo: 'info', 'aguardando-horario': 'warn', 'precisa-revisao': 'warn', 'aguardando-duracao': 'warn', editando: 'warn',
+  lendo: 'info', 'aguardando-horario': 'warn', 'precisa-revisao': 'warn', 'aguardando-duracao': 'warn', editando: 'warn', 'aguardando-atividade': 'info',
   'sem-correspondencia': 'error', 'cobertura-parcial': 'warn', pronto: 'info', processando: 'info', gerado: 'success', 'erro-exportacao': 'error',
 };
 
@@ -87,7 +88,8 @@ export function clipStatus(c: Clip, cov: Coverage | null, processing: boolean, c
   if (!c.confirmed) return c.pending?.review ? 'precisa-revisao' : 'aguardando-horario';
   if (!c.durationS) return 'aguardando-duracao';
   if (c.result && c.resultKey === currentKey) return c.result.ok ? 'gerado' : c.result.coverage.status === 'none' ? 'sem-correspondencia' : 'erro-exportacao';
-  if (!cov) return 'aguardando-horario';
+  // horário resolvido; sem a atividade FIT ainda não há cobertura para calcular
+  if (!cov) return 'aguardando-atividade';
   if (cov.status === 'none') return 'sem-correspondencia';
   if (cov.status === 'partial') return c.allowPartial ? 'pronto' : 'cobertura-parcial';
   return 'pronto';

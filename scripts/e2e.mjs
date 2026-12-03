@@ -1,7 +1,9 @@
+// Fluxo completo no computador, começando sem destino e sem FIT (caso relatado: o diagnóstico precisa abrir).
 import { chromium } from 'playwright-core';
-import { readdirSync } from 'node:fs';
+import { readdirSync, mkdirSync } from 'node:fs';
 const S = process.env.SAMPLES_DIR || '/tmp/samples';
 const OUT = process.env.SHOTS || '/tmp/shots';
+mkdirSync(OUT, { recursive: true });
 const theme = process.env.THEME || 'light';
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const ctx = await browser.newContext({ timezoneId: 'America/Sao_Paulo', viewport: { width: 1280, height: 1000 }, colorScheme: theme, acceptDownloads: true });
@@ -13,38 +15,50 @@ const requests = [];
 page.on('request', (r) => { if (!r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) requests.push(r.url()); });
 await page.goto('file://' + process.cwd() + '/dist-single/index.html');
 const shot = (n) => page.screenshot({ path: `${OUT}/${theme}-${n}.png`, fullPage: true });
-await page.getByRole('radio', { name: /DJI Mimo/ }).click();
-await page.setInputFiles('#fit-in', `${S}/Zepp20261128114129.fit`);
+const must = async (cond, msg) => { if (!(await cond)) throw new Error('Falhou: ' + msg); };
+const needs = page.locator('#next-needs');
 
-await page.waitForSelector('text=Zepp20261128114129.fit');
+// 1. Só os vídeos: sem destino e sem FIT o diagnóstico tem de abrir
 const vids = readdirSync(S).filter((f) => !f.endsWith('.fit')).map((f) => `${S}/${f}`);
 await page.setInputFiles('#vid-any', vids);
 await page.waitForTimeout(500);
 await shot('1-arquivos');
+console.log('arquivos, pendências:', await needs.innerText());
 await page.getByRole('button', { name: 'Ver diagnóstico' }).click();
-await page.getByRole('button', { name: 'Sim, originais' }).click();
-await shot('2a-pendentes');
+await page.getByRole('heading', { name: 'Confira os horários.' }).waitFor();
+
+// 2. Tentar sincronizar mostra o que falta, com botões
+await page.getByRole('button', { name: 'Sincronizar' }).click();
+await must(needs.evaluate((el) => el.classList.contains('attempted')), 'lista do que falta em destaque');
+await shot('2a-faltando');
+console.log('diagnóstico, pendências:', await needs.innerText());
+await needs.getByRole('button', { name: 'Escolher destino' }).click();
+await must(page.evaluate(() => document.activeElement?.id === 'dest-select'), 'foco no seletor de destino');
+await page.selectOption('#dest-select', 'mimo');
+await page.locator('#sec-activity input[type=file]').setInputFiles(`${S}/Zepp20261128114129.fit`);
+await page.waitForSelector('#sec-activity >> text=Zepp20261128114129.fit');
+await needs.getByRole('button', { name: 'Sim, originais' }).click();
 // só o fuso falta nos clipes DJI (metadado = nome do arquivo)
 await page.getByRole('button', { name: /Usar o fuso registrado na atividade/ }).first().click();
 await page.getByRole('button', { name: 'Aplicar', exact: true }).click();
-// clipe sem metadados: data, horário, fuso e duração
-const items = page.locator('.clip-item');
+// clipe sem metadados: data, horário, fuso e duração, sem clicar em Aplicar horário
 await page.locator('.clip-item', { hasText: 'clipe_celular' }).click();
 await page.getByPlaceholder('DD/MM/AAAA').fill('28112026');
 await page.getByPlaceholder(/HH:MM:SS/).fill('124000');
-await page.locator('label.field', { hasText: 'Fuso da gravação' }).locator('select').selectOption('America/Sao_Paulo');
+await page.locator('#clip-editor label.field', { hasText: 'Fuso da gravação' }).locator('select').selectOption('America/Sao_Paulo');
 await page.getByPlaceholder('mm:ss ou segundos').fill('2:00');
 await shot('2b-manual');
-await page.getByRole('button', { name: 'Aplicar horário' }).click();
-console.log('clip list', await items.allInnerTexts());
-await items.nth(0).click();
+await page.locator('.clip-item').nth(0).click();
+await page.locator('.clip-item', { hasText: 'clipe_celular' }).click();
+await must(page.getByPlaceholder(/HH:MM:SS/).inputValue().then((v) => v === '12:40:00'), 'rascunho guardado ao trocar de clipe');
 await shot('2-diagnostico');
 await page.getByRole('button', { name: 'Sincronizar' }).click();
-await page.waitForTimeout(300);
+await page.getByRole('heading', { name: 'Coloque os dados no tempo certo.' }).waitFor();
+await must(page.locator('.clip-item', { hasText: 'clipe_celular' }).count().then((n) => n === 1), 'horário digitado aplicado ao continuar');
 await shot('3-sincronizacao');
-// autoriza parcial do primeiro clipe
-const partial = page.getByLabel(/Gerar com os dados disponíveis/);
-if (await partial.count()) await partial.first().check();
+console.log('sincronização, pendências:', await needs.innerText().catch(() => '(nenhuma)'));
+// autoriza o parcial pela lista
+await needs.getByRole('button', { name: 'Gerar com os dados disponíveis' }).first().click();
 await page.getByRole('button', { name: 'Revisar e gerar' }).click();
 await page.getByRole('button', { name: /^Gerar .*FIT/ }).click();
 await page.waitForSelector('text=Arquivo FIT gerado e validado.');

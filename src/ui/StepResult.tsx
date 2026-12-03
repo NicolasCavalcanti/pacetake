@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import JSZip from 'jszip';
-import { effectiveDelta, resultKey, type StepCtx } from '../App';
+import { effectiveDelta, resultKey, type StepCtx } from './project';
 import { APP_VERSION, DESTINATIONS, PROFILE_VERSION, destinationById } from '../core/destinations';
 import { buildReport, type ReportClip } from '../core/report';
 import { INDICATOR_LABEL } from '../core/types';
