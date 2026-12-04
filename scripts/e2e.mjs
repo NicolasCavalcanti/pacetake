@@ -68,6 +68,10 @@ await page.locator('#original-name input').fill('VID_20261128_124012_00_009.insv
 await must(page.getByPlaceholder('DD/MM/AAAA').inputValue().then((v) => v === '28/11/2026'), 'data lida do nome original');
 await must(page.getByPlaceholder(/HH:MM:SS/).inputValue().then((v) => v === '12:40:12'), 'hora com segundos lida do nome original');
 await must(page.locator('.seconds-hint').count().then((n) => n === 0), 'aviso de segundos some com segundos lidos');
+// ajuda com a captura real do app Insta360 (Informações do arquivo)
+await page.locator('#clip-editor .time-help').getByRole('button', { name: 'Insta360', exact: true }).click();
+await must(page.locator('#clip-editor .real-shot-svg').isVisible(), 'captura real do app Insta360 na ajuda');
+await page.locator('#clip-editor .time-help').screenshot({ path: `${OUT}/${theme}-2d-ajuda-insta360.png` });
 await page.locator('#clip-editor label.field', { hasText: 'Fuso da gravação' }).locator('select').selectOption('America/Sao_Paulo');
 await page.getByPlaceholder('mm:ss ou segundos').fill('2:00');
 await shot('2b-manual');

@@ -141,7 +141,7 @@ export function StepFiles(props: Props) {
           </button>
           {showManual && (
             <div className="card soft stack">
-              <TimeHelp defaultOpen />
+              <TimeHelp defaultOpen brand={p.destination === 'mimo' ? 'dji' : 'insta360'} />
               <label className="field">Nome original do arquivo (opcional, preenche data e hora com segundos)
                 <input type="text" value={mOrig} spellCheck={false} autoComplete="off" onChange={(e) => onOrig(e.target.value)} placeholder="Ex.: VID_20261128_123047_00_003.insv" />
                 {mOrigParsed && <span className="xs" style={{ color: 'var(--success)', fontWeight: 600 }}>Lido do nome: início preenchido com segundos. Confira o fuso.</span>}

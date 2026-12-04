@@ -51,6 +51,8 @@ e depois `SAMPLES_DIR=/tmp/samples node scripts/e2e.mjs`.
 - `src/core/destinations.ts` — perfis dos destinos (indicadores esperados, instruções, observações).
 - `src/core/report.ts` — relatório legível.
 - `src/ui/*` — interface em 4 etapas com a identidade PaceTake (tokens em `src/styles.css`).
+- `src/assets/insta360-informacoes-do-arquivo.jpg` — captura do app Insta360 (Android, tela Informações do arquivo), cedida
+  pelo dono do projeto, recortada e sem EXIF; as marcações ficam em SVG em `src/ui/TimeHelp.tsx`.
 
 ## Pendências de homologação
 

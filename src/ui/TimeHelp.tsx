@@ -1,17 +1,19 @@
 import { useState } from 'react';
+import insta360Info from '../assets/insta360-informacoes-do-arquivo.jpg';
 
 // Orientação de onde ler a data e o horário do início da gravação.
-// As telas são ilustrações simplificadas, não capturas dos apps (que mudam de versão para versão).
+// DJI: ilustração simplificada. Insta360: captura real do app (Android), recortada e com marcações.
 
-type Brand = 'dji' | 'insta360';
+export type HelpBrand = 'dji' | 'insta360';
+type Brand = HelpBrand;
 const EXAMPLE: Record<Brand, { app: string; file: string; date: string; time: string; shown: string; dur: string; sheet: string; where: string }> = {
   dji: {
     app: 'DJI Mimo', file: 'DJI_20261128114126_0001_D.MP4', date: '28/11/2026', time: '11:41:26', shown: '28/11/2026 · 11:41', dur: '30:21',
     sheet: 'Vídeo original', where: 'Abra o vídeo original no álbum do DJI Mimo e veja as informações do arquivo.',
   },
   insta360: {
-    app: 'Insta360', file: 'VID_20261128_123047_00_003.insv', date: '28/11/2026', time: '12:30:47', shown: '28/11/2026 · 12:30', dur: '00:23',
-    sheet: 'Informações do arquivo', where: 'No app Insta360, abra o vídeo no álbum, toque na engrenagem e em Informações do arquivo.',
+    app: 'Insta360', file: 'VID_20260912_120737_00_002.insv', date: '12/09/2026', time: '12:07:37', shown: '2026-09-12 12:07', dur: '00:23',
+    sheet: 'Informações do arquivo', where: 'No app Insta360, abra o vídeo no álbum, toque no ícone de ajustes no topo e em Informações do arquivo.',
   },
 };
 
@@ -64,9 +66,49 @@ function Phone({ ok, title, chip, day, sheetTitle, rows, label }: {
   );
 }
 
+const LIME = '#C6F34A';
+const RED = '#FF5A5A';
+
+/** Captura real da tela "Informações do arquivo" do app Insta360 (Android), com o caminho e a leitura da hora marcados.
+ * Coordenadas no espaço da captura recortada (1220 px de largura). */
+function Insta360InfoShot() {
+  const badge = (cx: number, cy: number, n: string) => (
+    <g>
+      <circle cx={cx} cy={cy} r="30" fill={LIME} stroke="#101820" strokeWidth="3" />
+      <text x={cx} y={cy + 14} fontSize="40" fontWeight="800" textAnchor="middle" fill="#101820">{n}</text>
+    </g>
+  );
+  return (
+    <svg viewBox="0 0 1220 1440" className="real-shot-svg" role="img"
+      aria-label="Captura de tela do app Insta360, tela Informações do arquivo. Passo 1: ícone de ajustes no topo. Passo 2: aba Informações do arquivo. A data em Informação Dispositivo, 2026-09-12 12:07, tem só hora e minuto. Passo 3: o nome do arquivo, VID_20260912_120737_00_002.insv, traz a data 12/09/2026 e a hora completa, 12:07:37.">
+      <image href={insta360Info} x="0" y="0" width="1220" height="1202" preserveAspectRatio="none" />
+      <rect x="0" y="1196" width="1220" height="244" fill="#242321" />
+      {/* 1: ícone de ajustes */}
+      <circle cx="260" cy="67" r="54" fill="none" stroke={LIME} strokeWidth="7" />
+      {badge(334, 34, '1')}
+      {/* 2: aba Informações do arquivo */}
+      <rect x="478" y="338" width="586" height="84" rx="14" fill="none" stroke={LIME} strokeWidth="7" />
+      {badge(452, 338, '2')}
+      {/* data do dispositivo: sem segundos */}
+      <rect x="314" y="722" width="334" height="64" rx="12" fill="none" stroke={RED} strokeWidth="6" />
+      <rect x="662" y="719" width="456" height="70" rx="35" fill={RED} />
+      <text x="890" y="769" fontSize="44" fontWeight="700" textAnchor="middle" fill="#fff">Só hora e minuto</text>
+      {/* 3: nome do arquivo, com data e hora completas */}
+      <rect x="219" y="1060" width="212" height="74" rx="10" fill="none" stroke={LIME} strokeWidth="5" />
+      <rect x="440" y="1060" width="155" height="74" rx="10" fill="rgba(198,243,74,0.18)" stroke={LIME} strokeWidth="7" />
+      {badge(66, 1016, '3')}
+      <path d="M325 1134 L230 1254 M517 1134 L660 1254" stroke={LIME} strokeWidth="4" fill="none" />
+      <text x="230" y="1314" fontSize="56" fontWeight="800" fill="#fff" textAnchor="middle">12/09/2026</text>
+      <text x="230" y="1374" fontSize="44" fill="#C9C9C9" textAnchor="middle">data (AAAAMMDD)</text>
+      <text x="660" y="1314" fontSize="56" fontWeight="800" fill={LIME} textAnchor="middle">12:07:37</text>
+      <text x="660" y="1374" fontSize="44" fill="#C9C9C9" textAnchor="middle">hora (HHMMSS)</text>
+    </svg>
+  );
+}
+
 /** Onde ver a data e o horário certos: app da câmera, não a galeria do celular. */
-export function TimeHelp({ defaultOpen = false }: { defaultOpen?: boolean }) {
-  const [brand, setBrand] = useState<Brand>('dji');
+export function TimeHelp({ defaultOpen = false, brand: initialBrand = 'insta360' }: { defaultOpen?: boolean; brand?: HelpBrand }) {
+  const [brand, setBrand] = useState<Brand>(initialBrand);
   const ex = EXAMPLE[brand];
   return (
     <div className="time-help">
@@ -76,7 +118,7 @@ export function TimeHelp({ defaultOpen = false }: { defaultOpen?: boolean }) {
         {' '}<strong>Os segundos importam:</strong> o app da câmera pode mostrar só hora e minuto, mas o nome original do arquivo traz a hora completa.
       </p>
       <details open={defaultOpen}>
-        <summary>Ver onde encontrar (ilustração)</summary>
+        <summary>Ver onde encontrar</summary>
         <div className="stack-sm" style={{ marginTop: 8 }}>
           <div className="row" style={{ gap: 6 }} role="group" aria-label="Exemplo de câmera">
             <span className="xs muted">Exemplo:</span>
@@ -84,12 +126,26 @@ export function TimeHelp({ defaultOpen = false }: { defaultOpen?: boolean }) {
             <button type="button" className="btn small" aria-pressed={brand === 'insta360'} onClick={() => setBrand('insta360')}>Insta360</button>
           </div>
           <div className="help-shots">
-            <figure>
-              <Phone ok title="Álbum" chip="Câmera" day={ex.date} sheetTitle={ex.sheet}
-                label={`Ilustração: informações do vídeo original no app ${ex.app}; o nome ${ex.file} indica início em ${ex.date} às ${ex.time}`}
-                rows={[{ k: 'Gravado em', v: ex.shown }, { k: 'Nome do arquivo', v: ex.file, mono: true, mark: true }, { k: 'Duração', v: ex.dur }]} />
-              <figcaption className="xs"><strong style={{ color: 'var(--success)' }}>Use: app da câmera.</strong> {ex.where} Copie o nome do arquivo: ele traz a data e a hora com segundos.</figcaption>
-            </figure>
+            {brand === 'insta360' ? (
+              <figure className="real-shot">
+                <Insta360InfoShot />
+                <figcaption className="xs">
+                  <strong style={{ color: 'var(--success)' }}>Use: app Insta360.</strong>
+                  <ol className="real-shot-steps">
+                    <li>No álbum do app, abra o vídeo original e toque no ícone de ajustes no topo.</li>
+                    <li>Abra a aba <strong>Informações do arquivo</strong>.</li>
+                    <li>A data em Informação Dispositivo mostra só hora e minuto (12:07). Use o <strong>Nome do arquivo</strong>: depois de VID_ vêm a data (AAAAMMDD) e a hora (HHMMSS). Aqui, <span className="num">VID_20260912_120737</span> = 12/09/2026, <strong>12:07:37</strong>.</li>
+                  </ol>
+                </figcaption>
+              </figure>
+            ) : (
+              <figure>
+                <Phone ok title="Álbum" chip="Câmera" day={ex.date} sheetTitle={ex.sheet}
+                  label={`Ilustração: informações do vídeo original no app ${ex.app}; o nome ${ex.file} indica início em ${ex.date} às ${ex.time}`}
+                  rows={[{ k: 'Gravado em', v: ex.shown }, { k: 'Nome do arquivo', v: ex.file, mono: true, mark: true }, { k: 'Duração', v: ex.dur }]} />
+                <figcaption className="xs"><strong style={{ color: 'var(--success)' }}>Use: app da câmera.</strong> {ex.where} Copie o nome do arquivo: ele traz a data e a hora com segundos.</figcaption>
+              </figure>
+            )}
             <figure>
               <Phone ok={false} title="Galeria" day="Hoje" sheetTitle="Detalhes"
                 label="Ilustração: galeria do celular mostrando a data em que o vídeo foi salvo, 03/12/2026 às 18:05"
@@ -100,7 +156,11 @@ export function TimeHelp({ defaultOpen = false }: { defaultOpen?: boolean }) {
           <p className="xs muted">
             O nome do arquivo original traz o início com segundos: <span className="num">{ex.file}</span> = {ex.date}, {ex.time}. Cole esse nome no campo Nome original do arquivo e a data e a hora são preenchidas sozinhas.
           </p>
-          <p className="xs muted">Ilustração simplificada, não é captura de tela: nos apps, os nomes e a posição dos botões mudam conforme a versão.</p>
+          <p className="xs muted">
+            {brand === 'insta360'
+              ? 'Captura de tela do app Insta360 no Android, recortada e com marcações. A galeria ao lado é uma ilustração. Os nomes e a posição dos botões podem mudar conforme a versão do app.'
+              : 'Ilustração simplificada, não é captura de tela: nos apps, os nomes e a posição dos botões mudam conforme a versão.'}
+          </p>
         </div>
       </details>
     </div>

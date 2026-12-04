@@ -188,6 +188,8 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
   const noCameraName = !parseCameraName(clip.name).wall;
   const fromGallery = isGalleryPickerName(clip.name);
   const secondsZero = noCameraName && /:00$/.test(d.time);
+  const camBrand = parseCameraName(clip.name).brand;
+  const helpBrand = camBrand === 'dji' || camBrand === 'insta360' ? camBrand : p.destination === 'mimo' ? 'dji' : 'insta360';
 
   const apply = () => {
     const r = applyDraft(clip, d);
@@ -266,7 +268,7 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
             <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => set({ tz: zoneForOffset(act.localOffsetMin!, act.sessionStart) })}>Usar o fuso registrado na atividade ({fmtOffset(act.localOffsetMin)})</button>
           )}
           {endPreview && <span className="small num">Fim calculado: {fmtInstant(endPreview.end, d.tz, true)} · início em {endPreview.utc}</span>}
-          <TimeHelp defaultOpen={!editing && !!pend && (pend.review || pend.needs.includes('date'))} />
+          <TimeHelp defaultOpen={!editing && !!pend && (pend.review || pend.needs.includes('date'))} brand={helpBrand} />
           {err && <Notice tone="error" title={err} />}
           <div className="row">
             <button className="btn" onClick={apply}>Aplicar horário</button>
