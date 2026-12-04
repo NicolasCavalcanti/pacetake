@@ -8,6 +8,7 @@
 // o domínio oficial: o fluxo completo na ferramenta manda só eventos previstos, sem nomes de arquivo, horários
 // ou coordenadas; desligar na página de privacidade para os envios; anúncios só carregam depois de permitidos.
 import { chromium } from 'playwright-core';
+import { loadEnv } from 'vite';
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
@@ -33,6 +34,17 @@ function fileFor(dir, path) {
 
 // --- Parte 1 -------------------------------------------------------------------------------------------
 must(existsSync(join(DIST, 'index.html')) && existsSync(join(DIST, 'app/index.html')), 'rode npm run build antes (dist/ e dist/app/)');
+// o site gerado usa a configuração de .env.production, a mesma da ferramenta
+const PROD = loadEnv('production', ROOT, 'VITE_');
+const homeHtml = readFileSync(join(DIST, 'index.html'), 'utf8');
+const site = (PROD.VITE_SITE_URL || 'https://getpacetake.com').trim().replace(/\/+$/, '');
+must(homeHtml.includes(`<link rel="canonical" href="${site}/"/>`), `canonical de .env.production (${site})`);
+must(homeHtml.includes('google-adsense-account') === Boolean(PROD.VITE_ADSENSE_CLIENT) && existsSync(join(DIST, 'ads.txt')) === Boolean(PROD.VITE_ADSENSE_CLIENT),
+  'verificação do AdSense segue .env.production');
+if (PROD.VITE_ADSENSE_CLIENT) must(readFileSync(join(DIST, 'ads.txt'), 'utf8').includes(PROD.VITE_ADSENSE_CLIENT.replace(/^ca-/, '')), 'ads.txt com o ID do editor');
+must(homeHtml.includes('"analytics":null') === !PROD.VITE_ANALYTICS_SITE_ID, 'estatísticas do site seguem .env.production');
+must(!homeHtml.includes('ad-slot') && !homeHtml.includes('adsbygoogle'), 'nenhum anúncio na página inicial');
+
 const PREFIX = '/sub/';
 const server = http.createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname;

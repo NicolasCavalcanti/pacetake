@@ -20,7 +20,7 @@ editar o arquivo). O GitHub Actions roda todos os testes e publica em seguida, e
 | `VITE_SITE_URL` | Endereço oficial: links canônicos, sitemap, e o único domínio que envia estatísticas. | `https://getpacetake.com` |
 | `VITE_ANALYTICS_SITE_ID` | ID do site no Umami. Vazio: nada é enviado. | vazio |
 | `VITE_SUPPORT_URL` | Link de apoio (Buy Me a Coffee). Vazio: o apoio não aparece. | vazio |
-| `VITE_ADSENSE_CLIENT` | ID do editor no AdSense (`ca-pub-…`): verificação do site, sem anúncios. | vazio |
+| `VITE_ADSENSE_CLIENT` | ID do editor no AdSense (`ca-pub-…`): verificação do site, sem anúncios. | `ca-pub-2482023752745520` |
 | `VITE_ADSENSE_SLOT` | ID do bloco de anúncio: liga o espaço de anúncio nos guias. | vazio |
 | `VITE_CONTACT` | Contato para assuntos de privacidade (e-mail ou página). | vazio |
 | `VITE_ANALYTICS_HOST` | Servidor do Umami, se não for o Umami Cloud. | padrão |
@@ -68,7 +68,9 @@ Nada é bloqueado nem interrompido: o PaceTake continua gratuito e completo.
 16 números; aparece nas informações da conta, nas configurações do AdSense). O site passa a ter a meta tag
 `google-adsense-account` em todas as páginas e o arquivo `getpacetake.com/ads.txt`. Nenhum anúncio aparece e
 nenhum script do Google é carregado. No AdSense, em **Sites**, adicione `getpacetake.com`, escolha a verificação
-por **meta tag** (ou por ads.txt), confirme e peça a revisão.
+por **meta tag** (ou por ads.txt), confirme e peça a revisão. Não use a opção do código do AdSense (o script
+`adsbygoogle.js`): o site não o coloca no cabeçalho, porque ele carregaria o Google em todas as páginas, sem
+permissão, e poderia ligar anúncios automáticos fora dos guias.
 
 **Depois da aprovação, para ligar:** crie um bloco de anúncio de display no AdSense e coloque o número do bloco
 (`data-ad-slot`) em `VITE_ADSENSE_SLOT`. Os anúncios ficam:
