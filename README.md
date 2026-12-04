@@ -6,6 +6,10 @@ App web (MVP, P0) que transforma uma atividade FIT em um arquivo FIT derivado po
 já com o ajuste de horário aplicado, para uso no **DJI Mimo**, no **Insta360 App** ou no **Insta360 Studio**.
 Todo o processamento acontece no navegador: nenhum arquivo, rota ou horário é enviado.
 
+Disponível em **português**, **inglês** e **espanhol**. O idioma segue o do navegador (português, inglês ou
+espanhol; qualquer outro abre em inglês) e pode ser trocado no topo da página. A escolha fica salva no navegador.
+As datas aparecem sempre como DD/MM/AAAA.
+
 ## Fluxo
 
 1. **Arquivos** — destino, FIT da atividade, vídeos (MP4, MOV, INSV; LRV/LRF são agrupados) ou cadastro manual.
@@ -37,7 +41,9 @@ npm run build:single   # um único index.html em dist-single/ (abre direto no na
 ```
 
 Teste ponta a ponta (Chrome instalado): `SAMPLES_DIR=/tmp/samples npx vitest run scripts/make-samples.test.ts`
-e depois `SAMPLES_DIR=/tmp/samples node scripts/e2e.mjs`.
+e depois `SAMPLES_DIR=/tmp/samples node scripts/e2e.mjs` (computador), `scripts/e2e-mobile.mjs` (celular) e
+`scripts/e2e-i18n.mjs` (detecção do idioma, troca no meio do fluxo e telas, relatório e ZIP em inglês e espanhol
+sem texto em português).
 
 ## Estrutura
 
@@ -51,6 +57,10 @@ e depois `SAMPLES_DIR=/tmp/samples node scripts/e2e.mjs`.
 - `src/core/destinations.ts` — perfis dos destinos (indicadores esperados, instruções, observações).
 - `src/core/report.ts` — relatório legível.
 - `src/ui/*` — interface em 4 etapas com a identidade PaceTake (tokens em `src/styles.css`).
+- `src/i18n/` — idiomas. O texto-fonte é o português: `t('texto')` devolve a tradução do idioma atual, com
+  variáveis `{assim}`; `tk('texto')` marca textos guardados em dados, traduzidos ao exibir. As traduções ficam em
+  `entries.ts` (português, inglês, espanhol). Mensagens já guardadas no estado são retraduzidas por `tx()` quando o
+  idioma muda. O teste `src/i18n/__tests__/i18n.test.ts` falha se algum texto usado no código não tiver tradução.
 - `src/assets/insta360-informacoes-do-arquivo.jpg` — captura do app Insta360 (Android, tela Informações do arquivo), cedida
   pelo dono do projeto, recortada e sem EXIF; as marcações ficam em SVG em `src/ui/TimeHelp.tsx`.
 

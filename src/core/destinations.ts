@@ -1,7 +1,8 @@
 import type { DestinationId, IndicatorKey } from './types';
+import { tk } from '../i18n';
 
 export const PROFILE_VERSION = 'pt-derivado-1.2.0';
-export const APP_VERSION = '0.2.2';
+export const APP_VERSION = '0.3.0';
 
 export interface Destination {
   id: DestinationId;
@@ -15,6 +16,7 @@ export interface Destination {
   hasOwnTimeCorrection: boolean;
   /** O destino aceita GPX com horários; o PaceTake gera um GPX como alternativa ao FIT. */
   gpxAlternative: boolean;
+  /** Textos-fonte (platform, summary, importSteps, notes): traduza com t() ao exibir. */
   summary: string;
   importSteps: string[];
   notes: string[];
@@ -26,21 +28,21 @@ export const DESTINATIONS: Destination[] = [
     label: 'DJI Mimo',
     short: 'Mimo',
     fileSuffix: 'mimo',
-    platform: 'Celular',
+    platform: tk('Celular'),
     indicators: ['position', 'speed', 'distance', 'altitude', 'heartRate', 'cadence', 'power'],
     hasOwnTimeCorrection: true,
     gpxAlternative: false,
-    summary: 'Clipes de câmeras DJI editados no celular.',
+    summary: tk('Clipes de câmeras DJI editados no celular.'),
     importSteps: [
-      'Salve o arquivo FIT no celular (se baixou o ZIP, extraia antes).',
-      'No DJI Mimo, abra a filmagem original deste clipe, não uma versão editada ou exportada.',
-      'Entre no editor e abra o painel de dados (Dashboard). Escolha importar arquivo e selecione o FIT deste clipe.',
-      'Confira os indicadores no começo e perto do fim do clipe.',
+      tk('Salve o arquivo FIT no celular (se baixou o ZIP, extraia antes).'),
+      tk('No DJI Mimo, abra a filmagem original deste clipe, não uma versão editada ou exportada.'),
+      tk('Entre no editor e abra o painel de dados (Dashboard). Escolha importar arquivo e selecione o FIT deste clipe.'),
+      tk('Confira os indicadores no começo e perto do fim do clipe.'),
     ],
     notes: [
-      'Se o Mimo não encontrar os dados no vídeo, o início do clipe no PaceTake não bate com o da gravação. Confira data, hora e segundos pelo nome original do arquivo (DJI_AAAAMMDDHHMMSS), corrija no Diagnóstico e gere de novo.',
-      'O ajuste de horário já está aplicado no arquivo. Não aplique outro ajuste no Mimo; se algo estiver fora do lugar, ajuste aqui e gere de novo.',
-      'Câmera lenta, timelapse e vídeos com velocidade alterada não são suportados.',
+      tk('Se o Mimo não encontrar os dados no vídeo, o início do clipe no PaceTake não bate com o da gravação. Confira data, hora e segundos pelo nome original do arquivo (DJI_AAAAMMDDHHMMSS), corrija no Diagnóstico e gere de novo.'),
+      tk('O ajuste de horário já está aplicado no arquivo. Não aplique outro ajuste no Mimo; se algo estiver fora do lugar, ajuste aqui e gere de novo.'),
+      tk('Câmera lenta, timelapse e vídeos com velocidade alterada não são suportados.'),
     ],
   },
   {
@@ -48,25 +50,25 @@ export const DESTINATIONS: Destination[] = [
     label: 'Insta360 App',
     short: 'Insta360 App',
     fileSuffix: 'insta360app',
-    platform: 'Celular',
+    platform: tk('Celular'),
     indicators: ['position', 'speed', 'distance', 'altitude', 'heartRate', 'cadence', 'power'],
     hasOwnTimeCorrection: true,
     gpxAlternative: true,
-    summary: 'Edição e Stats pelo celular, incluindo vídeos 360° reenquadrados.',
+    summary: tk('Edição e Stats pelo celular, incluindo vídeos 360° reenquadrados.'),
     importSteps: [
-      'Baixe no celular o arquivo .fit deste clipe. Se ele veio dentro de um .zip, extraia antes: o app da Insta360 não abre ZIP.',
-      'No app Insta360, abra a gravação original no álbum. Em vídeo 360°, faça o reenquadramento (Frame Cut) e siga para Editar.',
-      'Toque em Stats, depois em Fonte de dados > Arquivos locais, e selecione o .fit desta gravação. Também dá para compartilhar o .fit com o app Insta360 pelo gerenciador de arquivos do celular.',
-      'Se o app recusar o .fit, repita o passo anterior com o .gpx deste clipe (alternativa gerada junto).',
-      'Confira os indicadores no começo e perto do fim. Exporte como vídeo plano (por exemplo, vertical para Reel).',
+      tk('Baixe no celular o arquivo .fit deste clipe. Se ele veio dentro de um .zip, extraia antes: o app da Insta360 não abre ZIP.'),
+      tk('No app Insta360, abra a gravação original no álbum. Em vídeo 360°, faça o reenquadramento (Frame Cut) e siga para Editar.'),
+      tk('Toque em Stats, depois em Fonte de dados > Arquivos locais, e selecione o .fit desta gravação. Também dá para compartilhar o .fit com o app Insta360 pelo gerenciador de arquivos do celular.'),
+      tk('Se o app recusar o .fit, repita o passo anterior com o .gpx deste clipe (alternativa gerada junto).'),
+      tk('Confira os indicadores no começo e perto do fim. Exporte como vídeo plano (por exemplo, vertical para Reel).'),
     ],
     notes: [
-      'Se o app disser que os dados do esporte não correspondem ao vídeo atual, o início do clipe no PaceTake não bate com o da gravação. O app mostra só hora e minuto; os segundos estão no nome do arquivo (VID_AAAAMMDD_HHMMSS). Corrija no Diagnóstico e gere de novo.',
-      'Selecione o arquivo que termina em .fit ou .gpx. Um .zip aparece como arquivo incompatível no app.',
-      'O GPX leva posição, altitude, horário, frequência cardíaca, cadência e temperatura. Velocidade e distância o app calcula pelo GPS; potência só vai no FIT.',
-      'O ajuste de horário já está aplicado no arquivo. Evite usar a correção de horário do Stats; se precisar, ajuste aqui e gere de novo.',
-      'Vídeo com Stats deve ser exportado plano. A exportação esférica 360° com Stats não é suportada pela Insta360.',
-      'Timelapse, TimeShift, câmera lenta e Bullet Time não aceitam Stats.',
+      tk('Se o app disser que os dados do esporte não correspondem ao vídeo atual, o início do clipe no PaceTake não bate com o da gravação. O app mostra só hora e minuto; os segundos estão no nome do arquivo (VID_AAAAMMDD_HHMMSS). Corrija no Diagnóstico e gere de novo.'),
+      tk('Selecione o arquivo que termina em .fit ou .gpx. Um .zip aparece como arquivo incompatível no app.'),
+      tk('O GPX leva posição, altitude, horário, frequência cardíaca, cadência e temperatura. Velocidade e distância o app calcula pelo GPS; potência só vai no FIT.'),
+      tk('O ajuste de horário já está aplicado no arquivo. Evite usar a correção de horário do Stats; se precisar, ajuste aqui e gere de novo.'),
+      tk('Vídeo com Stats deve ser exportado plano. A exportação esférica 360° com Stats não é suportada pela Insta360.'),
+      tk('Timelapse, TimeShift, câmera lenta e Bullet Time não aceitam Stats.'),
     ],
   },
   {
@@ -74,23 +76,23 @@ export const DESTINATIONS: Destination[] = [
     label: 'Insta360 Studio',
     short: 'Studio',
     fileSuffix: 'studio',
-    platform: 'Computador',
+    platform: tk('Computador'),
     indicators: ['position', 'speed', 'distance', 'altitude'],
     hasOwnTimeCorrection: false,
     gpxAlternative: true,
-    summary: 'Edição e Stats no computador. O FIT precisa chegar com o horário já corrigido.',
+    summary: tk('Edição e Stats no computador. O FIT precisa chegar com o horário já corrigido.'),
     importSteps: [
-      'Guarde o .fit no computador, junto da gravação (extraia o ZIP, se for o caso).',
-      'No Insta360 Studio (5.7.6 ou mais recente), abra a gravação original. Os arquivos de lentes ficam juntos; use o arquivo principal.',
-      'Abra o painel Stats (Dashboard) e importe manualmente o .fit desta gravação.',
-      'Se o Studio recusar o .fit, importe o .gpx deste clipe (alternativa gerada junto).',
-      'Confira os indicadores no começo e perto do fim. Exporte como vídeo plano.',
+      tk('Guarde o .fit no computador, junto da gravação (extraia o ZIP, se for o caso).'),
+      tk('No Insta360 Studio (5.7.6 ou mais recente), abra a gravação original. Os arquivos de lentes ficam juntos; use o arquivo principal.'),
+      tk('Abra o painel Stats (Dashboard) e importe manualmente o .fit desta gravação.'),
+      tk('Se o Studio recusar o .fit, importe o .gpx deste clipe (alternativa gerada junto).'),
+      tk('Confira os indicadores no começo e perto do fim. Exporte como vídeo plano.'),
     ],
     notes: [
-      'Se o Studio não encontrar os dados no vídeo, o início do clipe no PaceTake não bate com o da gravação. Confira data, hora e segundos pelo nome do arquivo (VID_AAAAMMDD_HHMMSS), corrija no Diagnóstico e gere de novo.',
-      'O Studio não tem correção de horário para Stats. Por isso este arquivo já sai com o ajuste aplicado; qualquer correção deve ser feita aqui no PaceTake.',
-      'A documentação do Studio não lista frequência cardíaca entre os dados exibidos. O campo segue no arquivo, mas pode não aparecer.',
-      'Vídeo com Stats deve ser exportado plano; 360° esférico com Stats não é suportado.',
+      tk('Se o Studio não encontrar os dados no vídeo, o início do clipe no PaceTake não bate com o da gravação. Confira data, hora e segundos pelo nome do arquivo (VID_AAAAMMDD_HHMMSS), corrija no Diagnóstico e gere de novo.'),
+      tk('O Studio não tem correção de horário para Stats. Por isso este arquivo já sai com o ajuste aplicado; qualquer correção deve ser feita aqui no PaceTake.'),
+      tk('A documentação do Studio não lista frequência cardíaca entre os dados exibidos. O campo segue no arquivo, mas pode não aparecer.'),
+      tk('Vídeo com Stats deve ser exportado plano; 360° esférico com Stats não é suportado.'),
     ],
   },
 ];

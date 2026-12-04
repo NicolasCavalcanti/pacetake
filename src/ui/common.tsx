@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import type { ReactNode } from 'react';
 import { STATUS_LABEL, STATUS_TONE, type ClipStatus } from './model';
 import type { Need, NeedAction } from './project';
+import { t } from '../i18n';
 
 export function Symbol({ size = 28, color = 'currentColor' }: { size?: number; color?: string }) {
   return (
@@ -40,7 +41,7 @@ export function Pill({ tone, children }: { tone: 'info' | 'warn' | 'error' | 'su
 }
 
 export function StatusPill({ status }: { status: ClipStatus }) {
-  return <Pill tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Pill>;
+  return <Pill tone={STATUS_TONE[status]}>{t(STATUS_LABEL[status])}</Pill>;
 }
 
 export function Notice({ tone, title, children, action }: { tone: 'info' | 'warn' | 'error' | 'success'; title: ReactNode; children?: ReactNode; action?: ReactNode }) {
@@ -60,7 +61,7 @@ export function NeedsPanel({ needs, attempted, target, onAction }: { needs: Need
   const alert = attempted && blocking;
   return (
     <div id="next-needs" tabIndex={-1} className={`needs ${blocking ? 'blocking' : ''} ${alert ? 'attempted' : ''}`} role={alert ? 'alert' : 'status'}>
-      <strong>{blocking ? `Para seguir para ${target}, falta:` : `Você já pode seguir para ${target}. Fica pendente:`}</strong>
+      <strong>{blocking ? t('Para seguir para {target}, falta:', { target }) : t('Você já pode seguir para {target}. Fica pendente:', { target })}</strong>
       <ul>
         {needs.map((n) => (
           <li key={n.key} className={n.blocking ? 'b' : 's'}>
@@ -107,13 +108,13 @@ export async function downloadBlob(blob: Blob, name: string): Promise<string | n
       filename = name + '.zip'; // ex.: clipe.fit.zip, para o .fit e o .gpx do mesmo clipe não terem o mesmo nome
     }
     const dl = (await host.use('downloads')) as ClaudeDownloads | null;
-    if (!dl) return 'Este ambiente não permite salvar arquivos. Abra o PaceTake num navegador.';
-    try { await dl.save({ filename, data }); return filename !== name ? `Salvo como ${filename}: extraia o ZIP para usar o arquivo .${ext}.` : null; }
+    if (!dl) return t('Este ambiente não permite salvar arquivos. Abra o PaceTake num navegador.');
+    try { await dl.save({ filename, data }); return filename !== name ? t('Salvo como {file}: extraia o ZIP para usar o arquivo .{ext}.', { file: filename, ext }) : null; }
     catch (e) {
       const code = (e as { code?: string }).code;
       if (code === 'declined') return null;
-      if (code === 'host_unavailable') return 'Este app não consegue salvar arquivos. Abra o PaceTake num navegador ou no computador.';
-      return 'Não foi possível salvar o arquivo aqui.';
+      if (code === 'host_unavailable') return t('Este app não consegue salvar arquivos. Abra o PaceTake num navegador ou no computador.');
+      return t('Não foi possível salvar o arquivo aqui.');
     }
   }
   const url = URL.createObjectURL(blob);

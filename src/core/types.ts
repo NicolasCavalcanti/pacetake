@@ -1,8 +1,10 @@
+import { tk } from '../i18n';
 export type IndicatorKey = 'position' | 'speed' | 'distance' | 'altitude' | 'heartRate' | 'cadence' | 'power' | 'temperature';
 
+/** Rótulos (texto-fonte; traduza com t()). */
 export const INDICATOR_LABEL: Record<IndicatorKey, string> = {
-  position: 'Posição (GPS)', speed: 'Velocidade', distance: 'Distância', altitude: 'Altitude',
-  heartRate: 'Frequência cardíaca', cadence: 'Cadência', power: 'Potência', temperature: 'Temperatura',
+  position: tk('Posição (GPS)'), speed: tk('Velocidade'), distance: tk('Distância'), altitude: tk('Altitude'),
+  heartRate: tk('Frequência cardíaca'), cadence: tk('Cadência'), power: tk('Potência'), temperature: tk('Temperatura'),
 };
 export const INDICATOR_KEYS = Object.keys(INDICATOR_LABEL) as IndicatorKey[];
 

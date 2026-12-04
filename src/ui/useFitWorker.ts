@@ -3,6 +3,7 @@ import FitWorker from '../worker?worker&inline';
 import { createProcessor, type WorkerRequest } from '../processor';
 import type { Activity, FitAnalysisError } from '../core/types';
 import type { DeriveInput, DeriveResult } from '../core/engine';
+import { getLang, t } from '../i18n';
 
 type Job = Omit<DeriveInput, 'activity'> & { clipId: string };
 type Analyzed = { activity?: Activity; error?: FitAnalysisError };
@@ -78,11 +79,11 @@ export function useFitWorker() {
         cleanup();
         if (ev.data.type === 'error') reject(new Error(ev.data.message)); else resolve(ev.data);
       };
-      const onErr = () => { cleanup(); reject(new StallError('O processamento em segundo plano parou.')); };
+      const onErr = () => { cleanup(); reject(new StallError(t('O processamento em segundo plano parou.'))); };
       w.addEventListener('message', onMsg);
       w.addEventListener('error', onErr);
-      if (timeoutMs) timer = setTimeout(() => { cleanup(); reject(new StallError('A leitura demorou demais.')); }, timeoutMs);
-      w.postMessage({ type: 'analyze', id, bytes: buf, name }, [buf]);
+      if (timeoutMs) timer = setTimeout(() => { cleanup(); reject(new StallError(t('A leitura demorou demais.'))); }, timeoutMs);
+      w.postMessage({ type: 'analyze', id, lang: getLang(), bytes: buf, name }, [buf]);
     });
     const w = await get();
     try {
@@ -109,11 +110,11 @@ export function useFitWorker() {
         else if (d.type === 'done') { cleanup(); resolve('done'); }
         else if (d.type === 'error') { cleanup(); reject(new Error(d.message)); }
       };
-      const onErr = () => { cleanup(); reject(new Error('O processamento em segundo plano parou. Tente gerar de novo.')); };
+      const onErr = () => { cleanup(); reject(new Error(t('O processamento em segundo plano parou. Tente gerar de novo.'))); };
       w.addEventListener('message', onMsg);
       w.addEventListener('error', onErr);
       w.cancelPending = () => { cleanup(); resolve('cancelled'); };
-      w.postMessage({ type: 'derive', id, jobs });
+      w.postMessage({ type: 'derive', id, lang: getLang(), jobs });
     });
   }, [get]);
 

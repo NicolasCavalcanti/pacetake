@@ -3,6 +3,7 @@ import type { DeriveResult, Coverage } from '../core/engine';
 import type { Brand, FileRole } from '../core/naming';
 import type { StartField, WallDate, WallTime } from '../core/startTime';
 import type { DestinationId } from '../core/types';
+import { t, tk } from '../i18n';
 
 export interface ClipFile { name: string; size: number; role: FileRole; roleLabel: string }
 
@@ -60,18 +61,18 @@ export type ClipStatus =
   | 'sem-correspondencia' | 'cobertura-parcial' | 'pronto' | 'processando' | 'gerado' | 'erro-exportacao';
 
 export const STATUS_LABEL: Record<ClipStatus, string> = {
-  lendo: 'Lendo metadados',
-  'aguardando-horario': 'Aguardando horário',
-  'precisa-revisao': 'Precisa de revisão',
-  'aguardando-duracao': 'Aguardando duração',
-  editando: 'Edição pendente',
-  'aguardando-atividade': 'Aguardando atividade',
-  'sem-correspondencia': 'Sem correspondência',
-  'cobertura-parcial': 'Cobertura parcial',
-  pronto: 'Pronto para gerar',
-  processando: 'Processando',
-  gerado: 'Gerado e validado',
-  'erro-exportacao': 'Erro de exportação',
+  lendo: tk('Lendo metadados'),
+  'aguardando-horario': tk('Aguardando horário'),
+  'precisa-revisao': tk('Precisa de revisão'),
+  'aguardando-duracao': tk('Aguardando duração'),
+  editando: tk('Edição pendente'),
+  'aguardando-atividade': tk('Aguardando atividade'),
+  'sem-correspondencia': tk('Sem correspondência'),
+  'cobertura-parcial': tk('Cobertura parcial'),
+  pronto: tk('Pronto para gerar'),
+  processando: tk('Processando'),
+  gerado: tk('Gerado e validado'),
+  'erro-exportacao': tk('Erro de exportação'),
 };
 
 export const STATUS_TONE: Record<ClipStatus, 'warn' | 'error' | 'info' | 'success'> = {
@@ -101,16 +102,17 @@ export const newId = () => `c${Date.now().toString(36)}${(seq++).toString(36)}`;
 /** Aviso quando a câmera do arquivo não combina com o editor escolhido. */
 export function destinationMismatch(c: Clip, dest: DestinationId | null): string | null {
   if (!dest) return null;
-  if (c.brand === 'insta360' && dest === 'mimo') return 'Arquivo da Insta360 com destino DJI Mimo. O Mimo trabalha com filmagens DJI; confira o destino.';
-  if (c.brand === 'dji' && dest !== 'mimo') return 'Arquivo da DJI com destino Insta360. Confira se o editor escolhido abre este vídeo.';
+  if (c.brand === 'insta360' && dest === 'mimo') return t('Arquivo da Insta360 com destino DJI Mimo. O Mimo trabalha com filmagens DJI; confira o destino.');
+  if (c.brand === 'dji' && dest !== 'mimo') return t('Arquivo da DJI com destino Insta360. Confira se o editor escolhido abre este vídeo.');
   return null;
 }
 
+const ORIGIN_WORD = { date: tk('data'), time: tk('horário'), tz: tk('fuso') };
+
 export function originLabel(c: ConfirmedTime): string {
   const f = c.fields;
-  if (f.date === 'auto' && f.time === 'auto' && f.tz === 'auto') return 'Horário detectado nos metadados';
-  if (f.date === 'manual' && f.time === 'manual' && f.tz === 'manual') return 'Horário informado manualmente';
-  const auto = (['date', 'time', 'tz'] as const).filter((k) => f[k] === 'auto').map((k) => ({ date: 'data', time: 'horário', tz: 'fuso' })[k]);
-  const man = (['date', 'time', 'tz'] as const).filter((k) => f[k] === 'manual').map((k) => ({ date: 'data', time: 'horário', tz: 'fuso' })[k]);
-  return `${auto.join(' e ')} dos metadados; ${man.join(' e ')} informado(s) por você`;
+  if (f.date === 'auto' && f.time === 'auto' && f.tz === 'auto') return t('Horário detectado nos metadados');
+  if (f.date === 'manual' && f.time === 'manual' && f.tz === 'manual') return t('Horário informado manualmente');
+  const list = (o: FieldOrigin) => (['date', 'time', 'tz'] as const).filter((k) => f[k] === o).map((k) => t(ORIGIN_WORD[k])).join(t(' e '));
+  return t('{auto} dos metadados; {manual} informado(s) por você', { auto: list('auto'), manual: list('manual') });
 }

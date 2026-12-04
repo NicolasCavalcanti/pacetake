@@ -15,6 +15,7 @@ import { StepDiagnosis } from './ui/StepDiagnosis';
 import { StepSync } from './ui/StepSync';
 import { StepResult } from './ui/StepResult';
 import { APP_VERSION } from './core/destinations';
+import { getLang, langInfo, LANGS, setLang, t, type Lang } from './i18n';
 
 type Theme = 'system' | 'light' | 'dark';
 
@@ -30,6 +31,7 @@ function focusInside(el: HTMLElement) {
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() => { try { return (localStorage.getItem('pt-theme') as Theme) || 'system'; } catch { return 'system'; } });
+  const [lang, setLangState] = useState<Lang>(getLang);
   const [step, setStepRaw] = useState(0);
   const [p, setP] = useState<Project>(emptyProject);
   const [drafts, setDrafts] = useState<Drafts>({});
@@ -52,6 +54,14 @@ export default function App() {
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
   }, [theme]);
+
+  // Idioma: muda o texto de toda a página na hora; a escolha fica salva neste navegador.
+  const changeLang = useCallback((l: Lang) => { setLang(l, true); setLangState(l); }, []);
+  useEffect(() => {
+    document.documentElement.lang = langInfo(lang).html;
+    document.title = t('PaceTake — Sua atividade, no tempo do vídeo');
+    document.querySelector('meta[name="description"]')?.setAttribute('content', t('PaceTake — Sincronização de dados para vídeos esportivos. Sua atividade, no tempo do vídeo.'));
+  }, [lang]);
 
   // Nova etapa começa no topo; um pedido de rolagem (ir até um campo) vem depois e prevalece.
   useEffect(() => { window.scrollTo(0, 0); }, [step]);
@@ -85,7 +95,7 @@ export default function App() {
       const res = await worker.analyze(bytes, file.name);
       setP((prev) => ({ ...prev, fitLoading: false, activity: res.activity ?? null, fitError: res.error ?? null }));
     } catch (e) {
-      setP((prev) => ({ ...prev, fitLoading: false, fitError: { kind: 'corrupt', message: 'Não foi possível ler o arquivo.', detail: (e as Error).message } }));
+      setP((prev) => ({ ...prev, fitLoading: false, fitError: { kind: 'corrupt', message: t('Não foi possível ler o arquivo.'), detail: (e as Error).message } }));
     }
   }, [worker]);
 
@@ -105,11 +115,11 @@ export default function App() {
       const manualChoice = c.confirmed && (c.confirmed.fields.date === 'manual' || c.confirmed.fields.time === 'manual' || c.confirmed.fields.tz === 'manual');
       if (!manualChoice) next = applyResolution(next, resolveStart(meta.ok || meta.creationNaiveMs ? meta : undefined, parseCameraName(c.name).wall));
       if (!next.durationS && next.pending && !next.pending.needs.includes('duration')) next.pending = { ...next.pending, needs: [...next.pending.needs, 'duration'] };
-      if (!next.durationS && next.confirmed && !next.pending) next.pending = { needs: ['duration'], reason: 'Não foi possível ler a duração deste vídeo.', review: false, source: next.confirmed.source };
+      if (!next.durationS && next.confirmed && !next.pending) next.pending = { needs: ['duration'], reason: t('Não foi possível ler a duração deste vídeo.'), review: false, source: next.confirmed.source };
       const signals: string[] = [];
-      if (meta.encoder && REEXPORT_HINT.test(meta.encoder)) signals.push(`O vídeo indica reexportação por "${meta.encoder}". Use a filmagem original da câmera.`);
-      if (meta.fps && meta.fps >= 100) signals.push(`Gravação a ${Math.round(meta.fps)} qps. Se for câmera lenta, o fluxo não é suportado.`);
-      if (meta.fps && meta.fps > 0 && meta.fps < 10) signals.push('Taxa de quadros muito baixa: pode ser timelapse, que não é suportado.');
+      if (meta.encoder && REEXPORT_HINT.test(meta.encoder)) signals.push(t('O vídeo indica reexportação por "{encoder}". Use a filmagem original da câmera.', { encoder: meta.encoder }));
+      if (meta.fps && meta.fps >= 100) signals.push(t('Gravação a {fps} qps. Se for câmera lenta, o fluxo não é suportado.', { fps: Math.round(meta.fps) }));
+      if (meta.fps && meta.fps > 0 && meta.fps < 10) signals.push(t('Taxa de quadros muito baixa: pode ser timelapse, que não é suportado.'));
       next.signals = signals;
       return next;
     });
@@ -126,7 +136,7 @@ export default function App() {
     const groups = groupFiles(allFiles, (f) => f.name);
     const manual = p.clips.filter((c) => c.mode === 'manual');
     if (groups.length + manual.length > MAX_CLIPS) {
-      setNotice(`Nesta versão, um projeto aceita até ${MAX_CLIPS} clipes. Remova algum antes de adicionar mais.`);
+      setNotice(t('Nesta versão, um projeto aceita até {max} clipes. Remova algum antes de adicionar mais.', { max: MAX_CLIPS }));
       return;
     }
     const toRead: Clip[] = [];
@@ -146,18 +156,19 @@ export default function App() {
     const companions = groups.flatMap((g) => g.companions.map((c) => c.item));
     setP((prev) => ({ ...prev, clips: [...fileClips, ...manual], companions }));
     const msgs: string[] = [];
-    if (rejected) msgs.push(`${rejected} arquivo(s) ignorado(s): use MP4, MOV, INSV, LRV ou LRF.`);
+    if (rejected) msgs.push(t('{n} arquivo(s) ignorado(s): use MP4, MOV, INSV, LRV ou LRF.', { n: rejected }));
     const grouped = companions.length;
-    if (grouped) msgs.push(`${grouped} arquivo(s) de lente ou prévia foram agrupados à gravação correspondente e não geram FIT separado.`);
-    setNotice(msgs.join(' ') || null);
+    if (grouped) msgs.push(t('{n} arquivo(s) de lente ou prévia foram agrupados à gravação correspondente e não geram FIT separado.', { n: grouped }));
+    // uma frase por linha: o aviso é retraduzido frase a frase se o idioma mudar
+    setNotice(msgs.join('\n') || null);
     toRead.forEach((c) => void readMeta(c));
   }, [p, readMeta]);
 
   const addManual = useCallback((name: string, startMs: number, tz: string, durationS: number, raw: string) => {
-    if (p.clips.length >= MAX_CLIPS) { setNotice(`Nesta versão, um projeto aceita até ${MAX_CLIPS} clipes.`); return; }
+    if (p.clips.length >= MAX_CLIPS) { setNotice(t('Nesta versão, um projeto aceita até {max} clipes.', { max: MAX_CLIPS })); return; }
     const clip: Clip = {
       id: newId(), name, mode: 'manual', brand: 'other', ext: '', files: [], metaStatus: 'none', pending: null, editing: false,
-      confirmed: { startMs, timeZone: tz, source: 'Informado manualmente', raw, fields: { date: 'manual', time: 'manual', tz: 'manual' } }, durationS, durationSource: 'manual',
+      confirmed: { startMs, timeZone: tz, source: t('Informado manualmente'), raw, fields: { date: 'manual', time: 'manual', tz: 'manual' } }, durationS, durationSource: 'manual',
       deltaOverride: null, allowPartial: false, signals: [],
     };
     setP((prev) => ({ ...prev, clips: [...prev.clips, clip] }));
@@ -196,9 +207,9 @@ export default function App() {
         setProcessing({ done: index + 1, total });
         updateClip(clipId, (c) => ({ ...c, result, resultKey: keys.get(clipId) ?? undefined }));
       });
-      if (outcome === 'cancelled') setNotice('Geração cancelada. Os arquivos já concluídos continuam disponíveis.');
+      if (outcome === 'cancelled') setNotice(t('Geração cancelada. Os arquivos já concluídos continuam disponíveis.'));
     } catch (e) {
-      setNotice('Falha na geração: ' + (e as Error).message);
+      setNotice(t('Falha na geração: {msg}', { msg: (e as Error).message }));
     }
     setProcessing(null);
   }, [p, worker, updateClip]);
@@ -274,7 +285,8 @@ export default function App() {
     }
   }, [attempt, step, p, drafts, go, toStep, scrollToId]);
 
-  const nextNeeds = useMemo(() => (step < 3 ? needsFor(step + 1, p, drafts) : []), [step, p, drafts]);
+  // o texto das pendências depende do idioma
+  const nextNeeds = useMemo(() => (step < 3 ? needsFor(step + 1, p, drafts) : []), [step, p, drafts, lang]); // eslint-disable-line react-hooks/exhaustive-deps
   const reachable = useMemo(() => reachableStep(0, 3, p, drafts), [p, drafts]);
 
   const ctx: StepCtx = {
@@ -292,24 +304,28 @@ export default function App() {
           <div className="top-actions">
             <span className="local-note">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-              Arquivos no seu dispositivo
+              {t('Arquivos no seu dispositivo')}
             </span>
-            <label className="sr-only" htmlFor="theme">Tema</label>
-            <select id="theme" value={theme} onChange={(e) => setTheme(e.target.value as Theme)} style={{ width: 'auto', minHeight: 36 }}>
-              <option value="system">Tema do sistema</option>
-              <option value="light">Tema claro</option>
-              <option value="dark">Tema escuro</option>
+            <label className="sr-only" htmlFor="lang">{t('Idioma')}</label>
+            <select id="lang" value={lang} onChange={(e) => changeLang(e.target.value as Lang)} style={{ width: 'auto', minHeight: 36 }}>
+              {LANGS.map((l) => <option key={l.id} value={l.id} lang={l.html}>{l.label}</option>)}
             </select>
-            {(p.activity || p.clips.length > 0) && <button className="btn small ghost danger" onClick={clearProject}>Limpar projeto</button>}
+            <label className="sr-only" htmlFor="theme">{t('Tema')}</label>
+            <select id="theme" value={theme} onChange={(e) => setTheme(e.target.value as Theme)} style={{ width: 'auto', minHeight: 36 }}>
+              <option value="system">{t('Tema do sistema')}</option>
+              <option value="light">{t('Tema claro')}</option>
+              <option value="dark">{t('Tema escuro')}</option>
+            </select>
+            {(p.activity || p.clips.length > 0) && <button className="btn small ghost danger" onClick={clearProject}>{t('Limpar projeto')}</button>}
           </div>
         </header>
-        <nav className="steps" aria-label="Etapas">
+        <nav className="steps" aria-label={t('Etapas')}>
           {STEPS.map((s, i) => {
             const locked = i > step && i > reachable;
             return (
               <button key={s} aria-current={step === i ? 'step' : undefined} className={`${i < step ? 'done' : ''} ${locked ? 'locked' : ''}`}
-                title={locked ? 'Ver o que falta para abrir esta etapa' : undefined} onClick={() => go(i)}>
-                <span className="dot num">{i < step ? '✓' : i + 1}</span><span className="txt">{s}</span>
+                title={locked ? t('Ver o que falta para abrir esta etapa') : undefined} onClick={() => go(i)}>
+                <span className="dot num">{i < step ? '✓' : i + 1}</span><span className="txt">{t(s)}</span>
               </button>
             );
           })}
@@ -319,8 +335,8 @@ export default function App() {
             onVideos={addVideos} onManual={addManual} onRemove={removeClip} />}
           {step === 1 && <StepDiagnosis {...ctx} onFit={selectFit} />}
           {step >= 2 && missingBasics && (
-            <Notice tone="warn" title="Falta a atividade FIT ou o destino." action={<button className="btn small" onClick={() => toStep(1)}>Voltar ao diagnóstico</button>}>
-              Escolha os dois no diagnóstico para continuar.
+            <Notice tone="warn" title={t('Falta a atividade FIT ou o destino.')} action={<button className="btn small" onClick={() => toStep(1)}>{t('Voltar ao diagnóstico')}</button>}>
+              {t('Escolha os dois no diagnóstico para continuar.')}
             </Notice>
           )}
           {step === 2 && !missingBasics && <StepSync {...ctx} />}
@@ -328,7 +344,7 @@ export default function App() {
         </main>
       </div>
       <footer className="app-foot">
-        PaceTake {APP_VERSION} · Os arquivos são processados neste navegador e não são enviados. Recarregar ou fechar a página apaga o projeto.
+        PaceTake {APP_VERSION} · {t('Os arquivos são processados neste navegador e não são enviados. Recarregar ou fechar a página apaga o projeto.')}
       </footer>
     </div>
   );

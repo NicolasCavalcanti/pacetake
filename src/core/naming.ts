@@ -1,5 +1,6 @@
 // Reconhece nomes de arquivos de câmeras e agrupa os arquivos de uma mesma captura.
 import type { WallClock } from './time';
+import { t } from '../i18n';
 
 export type Brand = 'dji' | 'insta360' | 'other';
 export type FileRole = 'principal' | 'lente-secundaria' | 'previa';
@@ -35,7 +36,7 @@ export function parseCameraName(name: string): ParsedName {
       brand: 'insta360', ext, seq, lens,
       groupKey: `insta360:${date}_${time}_${seq}`,
       role: isPreview ? 'previa' : secondary ? 'lente-secundaria' : 'principal',
-      roleLabel: isPreview ? 'Prévia em baixa resolução' : secondary ? `Lente ${lens}` : ext === 'insv' ? 'Gravação 360° (lente 00)' : 'Gravação',
+      roleLabel: isPreview ? t('Prévia em baixa resolução') : secondary ? t('Lente {lens}', { lens }) : ext === 'insv' ? t('Gravação 360° (lente 00)') : t('Gravação'),
       wall: wallFrom(date, time),
     };
   }
@@ -48,16 +49,16 @@ export function parseCameraName(name: string): ParsedName {
       brand: 'dji', ext, seq,
       groupKey: `dji:${date}${time}_${seq}`,
       role: isPreview ? 'previa' : 'principal',
-      roleLabel: isPreview ? 'Prévia em baixa resolução (LRF)' : 'Gravação',
+      roleLabel: isPreview ? t('Prévia em baixa resolução (LRF)') : t('Gravação'),
       wall: wallFrom(date, time),
     };
   }
   const djiOld = /^DJI_(\d{4})\./i.exec(name);
   if (djiOld) {
     const isPreview = ext === 'lrf';
-    return { brand: 'dji', ext, seq: djiOld[1], groupKey: `dji:old_${djiOld[1]}`, role: isPreview ? 'previa' : 'principal', roleLabel: isPreview ? 'Prévia (LRF)' : 'Gravação' };
+    return { brand: 'dji', ext, seq: djiOld[1], groupKey: `dji:old_${djiOld[1]}`, role: isPreview ? 'previa' : 'principal', roleLabel: isPreview ? t('Prévia (LRF)') : t('Gravação') };
   }
-  return { brand: 'other', ext, groupKey: `file:${name.toLowerCase()}`, role: ext === 'lrv' || ext === 'lrf' ? 'previa' : 'principal', roleLabel: 'Gravação' };
+  return { brand: 'other', ext, groupKey: `file:${name.toLowerCase()}`, role: ext === 'lrv' || ext === 'lrf' ? 'previa' : 'principal', roleLabel: t('Gravação') };
 }
 
 /** Lê data e hora, com segundos, de um nome original de câmera digitado ou colado pela pessoa

@@ -2,11 +2,13 @@ import { Decoder, Stream } from '@garmin/fitsdk';
 import type { Activity, FitAnalysisError, IndicatorKey, IndicatorStat, Interval, Sample, TimerEvt } from './types';
 import { INDICATOR_KEYS } from './types';
 import { sha256Js } from './sha256';
+import { fmtDec, t, tk } from '../i18n';
 
 export const FIT_MAX_BYTES = 10 * 1024 * 1024;
 export const SUPPORTED_SPORTS = ['running', 'walking', 'cycling', 'hiking'];
+/** Rótulos (texto-fonte; traduza com t()). */
 export const SPORT_LABEL: Record<string, string> = {
-  running: 'Corrida', walking: 'Caminhada', cycling: 'Ciclismo', hiking: 'Caminhada (trilha)',
+  running: tk('Corrida'), walking: tk('Caminhada'), cycling: tk('Ciclismo'), hiking: tk('Caminhada (trilha)'),
 };
 const MAX_RECORDS = 24 * 3600 * 2; // 24 h a 2 amostras/s
 
@@ -91,59 +93,59 @@ export function pausesFromTimer(events: TimerEvt[], sessionEnd: number): Interva
 
 export function analyzeFit(bytes: Uint8Array, fileName: string, sha256: string): { activity?: Activity; error?: FitAnalysisError } {
   if (bytes.length > FIT_MAX_BYTES) {
-    return { error: { kind: 'too-large', message: `O arquivo tem ${(bytes.length / 1048576).toFixed(1)} MiB. O limite atual é 10 MiB por atividade.` } };
+    return { error: { kind: 'too-large', message: t('O arquivo tem {mib} MiB. O limite atual é 10 MiB por atividade.', { mib: fmtDec(bytes.length / 1048576, 1) }) } };
   }
   if (!hasFitSignature(bytes)) {
-    return { error: { kind: 'not-fit', message: 'Este arquivo não é um FIT. Exporte a atividade em formato .fit no app do relógio e selecione de novo.' } };
+    return { error: { kind: 'not-fit', message: t('Este arquivo não é um FIT. Exporte a atividade em formato .fit no app do relógio e selecione de novo.') } };
   }
   const stream = Stream.fromByteArray(bytes);
   const decoder = new Decoder(stream);
   if (!decoder.isFIT()) {
-    return { error: { kind: 'not-fit', message: 'O cabeçalho não corresponde a um arquivo FIT válido.' } };
+    return { error: { kind: 'not-fit', message: t('O cabeçalho não corresponde a um arquivo FIT válido.') } };
   }
   if (!decoder.checkIntegrity()) {
-    return { error: { kind: 'corrupt', message: 'O arquivo FIT está incompleto ou corrompido (tamanho ou CRC não conferem). Exporte a atividade novamente.' } };
+    return { error: { kind: 'corrupt', message: t('O arquivo FIT está incompleto ou corrompido (tamanho ou CRC não conferem). Exporte a atividade novamente.') } };
   }
   const { messages, errors } = decoder.read({ includeUnknownData: true, mergeHeartRates: true });
   if (errors.length) {
-    return { error: { kind: 'corrupt', message: 'Não foi possível ler o FIT por completo. Exporte a atividade novamente.', detail: String((errors[0] as Error)?.message ?? errors[0]) } };
+    return { error: { kind: 'corrupt', message: t('Não foi possível ler o FIT por completo. Exporte a atividade novamente.'), detail: String((errors[0] as Error)?.message ?? errors[0]) } };
   }
   const m = messages as Record<string, Record<string, unknown>[] | undefined>;
   const fileId = m.fileIdMesgs?.[0];
   if (!fileId || fileId.type !== 'activity') {
-    return { error: { kind: 'unsupported', message: `Este FIT não é de atividade (tipo: ${String(fileId?.type ?? 'desconhecido')}). Selecione o arquivo de um treino.` } };
+    return { error: { kind: 'unsupported', message: t('Este FIT não é de atividade (tipo: {type}). Selecione o arquivo de um treino.', { type: String(fileId?.type ?? t('desconhecido')) }) } };
   }
   const sessions = m.sessionMesgs ?? [];
   if (sessions.length === 0) {
-    return { error: { kind: 'unsupported', message: 'O FIT não tem sessão de atividade. Exporte a atividade concluída novamente.' } };
+    return { error: { kind: 'unsupported', message: t('O FIT não tem sessão de atividade. Exporte a atividade concluída novamente.') } };
   }
   if (sessions.length > 1) {
-    return { error: { kind: 'unsupported', message: `O FIT tem ${sessions.length} sessões (multiesporte). Nesta versão, use uma atividade com uma única sessão.` } };
+    return { error: { kind: 'unsupported', message: t('O FIT tem {n} sessões (multiesporte). Nesta versão, use uma atividade com uma única sessão.', { n: sessions.length }) } };
   }
   const session = sessions[0];
   const sport = String(session.sport ?? 'generic');
   if (!SUPPORTED_SPORTS.includes(sport)) {
-    return { error: { kind: 'unsupported', message: `O esporte "${sport}" ainda não faz parte do perfil suportado. Nesta versão: corrida, caminhada e ciclismo.` } };
+    return { error: { kind: 'unsupported', message: t('O esporte "{sport}" ainda não faz parte do perfil suportado. Nesta versão: corrida, caminhada e ciclismo.', { sport }) } };
   }
 
   const rawRecords = m.recordMesgs ?? [];
   if (rawRecords.length > MAX_RECORDS) {
-    return { error: { kind: 'too-large', message: 'A atividade tem registros demais para o limite atual (24 h).' } };
+    return { error: { kind: 'too-large', message: t('A atividade tem registros demais para o limite atual (24 h).') } };
   }
   const omitted = new Set<string>();
   let unknownFieldCount = 0;
   let developerFieldCount = 0;
   const records: Sample[] = [];
   for (const r of rawRecords) {
-    const t = ms(r.timestamp);
-    if (t === undefined) continue;
+    const ts = ms(r.timestamp);
+    if (ts === undefined) continue;
     for (const k of Object.keys(r)) {
       if (KNOWN_RECORD_FIELDS.has(k)) continue;
       if (/^\d+$/.test(k)) unknownFieldCount++;
-      omitted.add(/^\d+$/.test(k) ? `campo desconhecido #${k}` : k);
+      omitted.add(/^\d+$/.test(k) ? t('campo desconhecido #{k}', { k }) : k);
     }
     if (r.developerFields && typeof r.developerFields === 'object') developerFieldCount += Object.keys(r.developerFields).length;
-    const s: Sample = { t };
+    const s: Sample = { t: ts };
     const lat = num(r.positionLat), lon = num(r.positionLong);
     if (lat !== undefined && lon !== undefined && !(lat === 0 && lon === 0)) { s.lat = lat; s.lon = lon; }
     const alt = num(r.enhancedAltitude) ?? num(r.altitude); if (alt !== undefined) s.alt = alt;
@@ -162,7 +164,7 @@ export function analyzeFit(bytes: Uint8Array, fileName: string, sha256: string):
   for (const r of records) if (!dedup.length || dedup[dedup.length - 1].t !== r.t) dedup.push(r);
   const useful = dedup.filter((r) => isUsefulSample(r));
   if (useful.length === 0) {
-    return { error: { kind: 'no-data', message: 'O FIT foi lido, mas não tem registros com medições utilizáveis.' } };
+    return { error: { kind: 'no-data', message: t('O FIT foi lido, mas não tem registros com medições utilizáveis.') } };
   }
 
   const timerEvents: TimerEvt[] = [];
@@ -187,9 +189,9 @@ export function analyzeFit(bytes: Uint8Array, fileName: string, sha256: string):
   const medianIntervalS = median(intervals);
 
   const warnings: string[] = [];
-  if (timerEvents.length === 0) warnings.push('O FIT não tem eventos de temporizador. O tempo ativo de cada trecho não poderá ser reconstruído e ficará fora dos arquivos gerados.');
-  if (firstRec - sessionStart > 2000) warnings.push(`Os registros começam ${Math.round((firstRec - sessionStart) / 1000)} s depois do início da sessão.`);
-  if (unknownFieldCount > 0 || developerFieldCount > 0) warnings.push('O FIT tem campos adicionais não reconhecidos. Eles não entram nos arquivos gerados e aparecem no relatório.');
+  if (timerEvents.length === 0) warnings.push(t('O FIT não tem eventos de temporizador. O tempo ativo de cada trecho não poderá ser reconstruído e ficará fora dos arquivos gerados.'));
+  if (firstRec - sessionStart > 2000) warnings.push(t('Os registros começam {s} s depois do início da sessão.', { s: Math.round((firstRec - sessionStart) / 1000) }));
+  if (unknownFieldCount > 0 || developerFieldCount > 0) warnings.push(t('O FIT tem campos adicionais não reconhecidos. Eles não entram nos arquivos gerados e aparecem no relatório.'));
 
   const act = m.activityMesgs?.[0];
   let localOffsetMin: number | undefined;

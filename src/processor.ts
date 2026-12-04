@@ -1,17 +1,20 @@
 import { analyzeFit, sha256Hex } from './core/fit';
 import { deriveFit, type DeriveInput } from './core/engine';
 import type { Activity } from './core/types';
+import { setLang, t, type Lang } from './i18n';
 
 export type WorkerRequest =
-  | { type: 'analyze'; id: number; bytes: ArrayBuffer; name: string }
-  | { type: 'derive'; id: number; jobs: (Omit<DeriveInput, 'activity'> & { clipId: string })[] };
+  | { type: 'analyze'; id: number; lang?: Lang; bytes: ArrayBuffer; name: string }
+  | { type: 'derive'; id: number; lang?: Lang; jobs: (Omit<DeriveInput, 'activity'> & { clipId: string })[] };
 
 type Post = (msg: unknown, transfer?: Transferable[]) => void;
 
-/** Processamento de FIT. Roda num Web Worker; se o ambiente não permitir, roda na própria página. */
-export function createProcessor(post: Post) {
+/** Processamento de FIT. Roda num Web Worker; se o ambiente não permitir, roda na própria página.
+ *  No Worker, as mensagens geradas seguem o idioma enviado pela página (ownLang). */
+export function createProcessor(post: Post, ownLang = false) {
   let activity: Activity | null = null;
   return async (msg: WorkerRequest) => {
+    if (ownLang && msg.lang) setLang(msg.lang);
     try {
       if (msg.type === 'analyze') {
         const bytes = new Uint8Array(msg.bytes);
@@ -20,7 +23,7 @@ export function createProcessor(post: Post) {
         activity = res.activity ?? null;
         post({ type: 'analyzed', id: msg.id, ...res });
       } else if (msg.type === 'derive') {
-        if (!activity) throw new Error('Atividade não carregada.');
+        if (!activity) throw new Error(t('Atividade não carregada.'));
         for (let i = 0; i < msg.jobs.length; i++) {
           const { clipId, ...job } = msg.jobs[i];
           const result = deriveFit({ ...job, activity });

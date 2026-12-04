@@ -3,6 +3,7 @@ import { INDICATOR_LABEL } from './types';
 import type { DeriveResult } from './engine';
 import { APP_VERSION, PROFILE_VERSION, destinationById } from './destinations';
 import { fmtDelta, fmtDur, fmtInstant, fmtOffset, tzOffsetMinutes } from './time';
+import { fmtInt, t, tx } from '../i18n';
 
 export interface ReportClip {
   name: string;
@@ -22,60 +23,62 @@ export function buildReport(act: Activity, dest: DestinationId, clips: ReportCli
   const d = destinationById(dest);
   const L: string[] = [];
   const tzLabel = (tz: string, at: number) => `${tz} (${fmtOffset(tzOffsetMinutes(tz, at))})`;
-  L.push('PaceTake — Relatório de preparação de arquivos FIT');
-  L.push(`App ${APP_VERSION} · perfil de saída ${PROFILE_VERSION}`);
-  L.push(`Destino: ${d.label}`);
+  L.push(t('PaceTake — Relatório de preparação de arquivos FIT'));
+  L.push(t('App {app} · perfil de saída {profile}', { app: APP_VERSION, profile: PROFILE_VERSION }));
+  L.push(t('Destino: {dest}', { dest: d.label }));
   L.push('');
-  L.push('Os arquivos FIT gerados são derivados para uso em vídeo. Eles não substituem a atividade original nem devem ser enviados como novo treino.');
-  L.push('O FIT e os vídeos originais não foram alterados.');
+  L.push(t('Os arquivos FIT gerados são derivados para uso em vídeo. Eles não substituem a atividade original nem devem ser enviados como novo treino.'));
+  L.push(t('O FIT e os vídeos originais não foram alterados.'));
   L.push('');
-  L.push('ATIVIDADE DE ORIGEM');
-  L.push(`  Arquivo: ${act.fileName} (${act.size.toLocaleString('pt-BR')} bytes)`);
+  L.push(t('ATIVIDADE DE ORIGEM'));
+  L.push('  ' + t('Arquivo: {file} ({n} bytes)', { file: act.fileName, n: fmtInt(act.size) }));
   L.push(`  SHA-256: ${act.sha256}`);
-  L.push(`  Esporte: ${act.sport}${act.subSport ? ' / ' + act.subSport : ''}`);
-  L.push(`  Período: ${fmtInstant(act.sessionStart, displayTz, true)} a ${fmtInstant(act.sessionEnd, displayTz, true)} — ${tzLabel(displayTz, act.sessionStart)}`);
-  L.push(`  Tempo decorrido: ${fmtDur(act.elapsedS, true)} · Temporizador ativo: ${act.timerS !== undefined ? fmtDur(act.timerS, true) : 'não informado'}`);
-  L.push(`  Registros: ${act.records.length}`);
-  if (act.omittedRecordFields.length) L.push(`  Campos não incluídos nos derivados: ${act.omittedRecordFields.join(', ')}`);
+  L.push('  ' + t('Esporte: {sport}', { sport: `${act.sport}${act.subSport ? ' / ' + act.subSport : ''}` }));
+  L.push('  ' + t('Período: {from} a {to} — {tz}', { from: fmtInstant(act.sessionStart, displayTz, true), to: fmtInstant(act.sessionEnd, displayTz, true), tz: tzLabel(displayTz, act.sessionStart) }));
+  L.push('  ' + t('Tempo decorrido: {elapsed} · Temporizador ativo: {timer}', { elapsed: fmtDur(act.elapsedS, true), timer: act.timerS !== undefined ? fmtDur(act.timerS, true) : t('não informado') }));
+  L.push('  ' + t('Registros: {n}', { n: act.records.length }));
+  if (act.omittedRecordFields.length) L.push('  ' + t('Campos não incluídos nos derivados: {list}', { list: act.omittedRecordFields.map(tx).join(', ') }));
   L.push('');
-  L.push('CONVENÇÃO DE AJUSTE');
-  L.push('  Δ = horário da câmera − horário da atividade, no mesmo acontecimento. Δ positivo: câmera adiantada.');
-  L.push('  Janela consultada no FIT: [C − Δ, C + D − Δ). Horário no derivado: t + Δ. Ajuste aplicado uma única vez.');
+  L.push(t('CONVENÇÃO DE AJUSTE'));
+  L.push('  ' + t('Δ = horário da câmera − horário da atividade, no mesmo acontecimento. Δ positivo: câmera adiantada.'));
+  L.push('  ' + t('Janela consultada no FIT: [C − Δ, C + D − Δ). Horário no derivado: t + Δ. Ajuste aplicado uma única vez.'));
   L.push('');
   for (const c of clips) {
     L.push('—'.repeat(60));
-    L.push(`CLIPE: ${c.name}`);
-    L.push(`  Arquivos da captura: ${c.files.length ? c.files.join(', ') : '(cadastro manual, sem arquivo)'}`);
-    L.push(`  Início confirmado: ${fmtInstant(c.startMs, c.timeZone, true)} — ${tzLabel(c.timeZone, c.startMs)}`);
-    L.push(`  Origem do horário: ${c.timeSource}${c.rawTime ? ` (valor original: ${c.rawTime})` : ''}`);
-    L.push(`  Duração: ${fmtDur(c.durationS)} (${c.durationS.toFixed(3)} s)`);
-    L.push(`  Ajuste aplicado: ${fmtDelta(c.deltaS)} (${c.deltaSource})`);
-    if (c.excludedReason) { L.push(`  NÃO GERADO: ${c.excludedReason}`); continue; }
+    L.push(t('CLIPE: {name}', { name: c.name }));
+    L.push('  ' + t('Arquivos da captura: {list}', { list: c.files.length ? c.files.join(', ') : t('(cadastro manual, sem arquivo)') }));
+    L.push('  ' + t('Início confirmado: {start} — {tz}', { start: fmtInstant(c.startMs, c.timeZone, true), tz: tzLabel(c.timeZone, c.startMs) }));
+    L.push('  ' + t('Origem do horário: {source}', { source: c.timeSource }) + (c.rawTime ? ' ' + t('(valor original: {raw})', { raw: c.rawTime }) : ''));
+    L.push('  ' + t('Duração: {dur} ({s} s)', { dur: fmtDur(c.durationS), s: c.durationS.toFixed(3) }));
+    L.push('  ' + t('Ajuste aplicado: {d} ({source})', { d: fmtDelta(c.deltaS), source: t(c.deltaSource) }));
+    if (c.excludedReason) { L.push('  ' + t('NÃO GERADO: {reason}', { reason: c.excludedReason })); continue; }
     const r = c.result;
-    if (!r) { L.push('  Não gerado.'); continue; }
+    if (!r) { L.push('  ' + t('Não gerado.')); continue; }
     const w = r.coverage.window;
-    L.push(`  Janela na atividade: ${fmtInstant(w.start, c.timeZone)} a ${fmtInstant(w.end, c.timeZone)} (fim exclusivo)`);
-    const cov = r.coverage.status === 'full' ? 'completa' : r.coverage.status === 'partial' ? `parcial — dados de ${fmtDur(r.coverage.coveredFromS)} a ${fmtDur(r.coverage.coveredToS)} do vídeo` : 'sem sobreposição';
-    L.push(`  Cobertura: ${cov}`);
-    if (r.coverage.pausesInside.length) L.push(`  Pausas no trecho: ${r.coverage.pausesInside.map((p) => `${fmtDur(p.fromS)}–${fmtDur(p.toS)}`).join(', ')}`);
-    if (r.coverage.gapsInside.length) L.push(`  Intervalos sem amostras: ${r.coverage.gapsInside.map((p) => `${fmtDur(p.fromS)}–${fmtDur(p.toS)}`).join(', ')}`);
-    L.push(`  Indicadores no arquivo: ${r.fieldsUsed.map((k) => INDICATOR_LABEL[k]).join(', ') || 'nenhum'}`);
-    L.push(`  Distância: ${r.distanceMode === 'relativa' ? `relativa ao trecho (começa em 0; total ${(r.distanceTotalM ?? 0).toFixed(0)} m)` : r.distanceMode}`);
-    L.push(`  Tempo ativo no trecho: ${r.activeS !== undefined ? fmtDur(r.activeS) : 'não reconstruído'}`);
-    if (r.omittedFields.length) L.push(`  Omitidos: ${r.omittedFields.join(', ')}`);
+    L.push('  ' + t('Janela na atividade: {from} a {to} (fim exclusivo)', { from: fmtInstant(w.start, c.timeZone), to: fmtInstant(w.end, c.timeZone) }));
+    const cov = r.coverage.status === 'full' ? t('completa') : r.coverage.status === 'partial' ? t('parcial — dados de {from} a {to} do vídeo', { from: fmtDur(r.coverage.coveredFromS), to: fmtDur(r.coverage.coveredToS) }) : t('sem sobreposição');
+    L.push('  ' + t('Cobertura: {cov}', { cov }));
+    if (r.coverage.pausesInside.length) L.push('  ' + t('Pausas no trecho: {list}', { list: r.coverage.pausesInside.map((p) => `${fmtDur(p.fromS)}–${fmtDur(p.toS)}`).join(', ') }));
+    if (r.coverage.gapsInside.length) L.push('  ' + t('Intervalos sem amostras: {list}', { list: r.coverage.gapsInside.map((p) => `${fmtDur(p.fromS)}–${fmtDur(p.toS)}`).join(', ') }));
+    L.push('  ' + t('Indicadores no arquivo: {list}', { list: r.fieldsUsed.map((k) => t(INDICATOR_LABEL[k])).join(', ') || t('nenhum') }));
+    const dist = r.distanceMode === 'relativa' ? t('relativa ao trecho (começa em 0; total {m} m)', { m: (r.distanceTotalM ?? 0).toFixed(0) })
+      : r.distanceMode === 'omitida' ? t('omitida (queda ou reinício não interpretado)') : t('ausente');
+    L.push('  ' + t('Distância: {mode}', { mode: dist }));
+    L.push('  ' + t('Tempo ativo no trecho: {t}', { t: r.activeS !== undefined ? fmtDur(r.activeS) : t('não reconstruído') }));
+    if (r.omittedFields.length) L.push('  ' + t('Omitidos: {list}', { list: r.omittedFields.map(tx).join(', ') }));
     if (r.ok) {
-      L.push(`  Arquivo: ${r.fileName} — ${r.recordCount} registros`);
-      if (r.gpx) L.push(`  Alternativa GPX: ${r.gpx.fileName} — ${r.gpx.pointCount} pontos com GPS`);
-      L.push(`  Validação interna: aprovada (${r.checks.map((k) => k.label).join('; ')})`);
-      L.push('  Importação no destino: pendente de confirmação.');
+      L.push('  ' + t('Arquivo: {file} — {n} registros', { file: r.fileName ?? '', n: r.recordCount }));
+      if (r.gpx) L.push('  ' + t('Alternativa GPX: {file} — {n} pontos com GPS', { file: r.gpx.fileName, n: r.gpx.pointCount }));
+      L.push('  ' + t('Validação interna: aprovada ({list})', { list: r.checks.map((k) => tx(k.label)).join('; ') }));
+      L.push('  ' + t('Importação no destino: pendente de confirmação.'));
     } else {
-      L.push(`  NÃO ENTREGUE: ${r.blockedReason}`);
-      for (const k of r.checks.filter((k) => !k.ok)) L.push(`    Falhou: ${k.label}${k.detail ? ' — ' + k.detail : ''}`);
+      L.push('  ' + t('NÃO ENTREGUE: {reason}', { reason: r.blockedReason ? tx(r.blockedReason) : '' }));
+      for (const k of r.checks.filter((k) => !k.ok)) L.push('    ' + t('Falhou: {label}', { label: tx(k.label) }) + (k.detail ? ' — ' + tx(k.detail) : ''));
     }
   }
   L.push('');
-  L.push('COMO USAR');
-  d.importSteps.forEach((s, i) => L.push(`  ${i + 1}. ${s}`));
-  d.notes.forEach((n) => L.push(`  • ${n}`));
+  L.push(t('COMO USAR'));
+  d.importSteps.forEach((s, i) => L.push(`  ${i + 1}. ${t(s)}`));
+  d.notes.forEach((n) => L.push(`  • ${t(n)}`));
   return L.join('\n');
 }

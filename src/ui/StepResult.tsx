@@ -7,9 +7,10 @@ import { INDICATOR_LABEL } from '../core/types';
 import { fmtDelta, fmtDur, fmtInstant } from '../core/time';
 import { Notice, Pill, StatusPill, downloadBlob, inClaudeArtifact } from './common';
 import { isTimed, originLabel, type Clip } from './model';
+import { fmtDec, t, tk, tx } from '../i18n';
 
 const PUBLIC_URL = 'https://nicolascavalcanti.github.io/pacetake/';
-const REASONS = ['Dados fora do tempo', 'Arquivo não aceito', 'Indicadores faltando', 'Não encontrei o arquivo no celular', 'Outro'];
+const REASONS = [tk('Dados fora do tempo'), tk('Arquivo não aceito'), tk('Indicadores faltando'), tk('Não encontrei o arquivo no celular'), tk('Outro')];
 
 export function StepResult(props: StepCtx & { generate: (ids: string[]) => void; cancel: () => void; processing: { done: number; total: number } | null }) {
   const { p, update, updateClip, statuses } = props;
@@ -27,7 +28,7 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
 
   const reportClips = (): ReportClip[] => p.clips.map((c) => ({
     name: c.name, files: c.files.map((f) => f.name), startMs: c.confirmed?.startMs ?? 0, durationS: c.durationS ?? 0,
-    timeSource: c.confirmed ? `${originLabel(c.confirmed)} (${c.confirmed.source})` : '—', rawTime: c.confirmed?.raw, timeZone: c.confirmed?.timeZone ?? p.timeZone,
+    timeSource: c.confirmed ? `${originLabel(c.confirmed)} (${tx(c.confirmed.source)})` : '—', rawTime: c.confirmed?.raw ? tx(c.confirmed.raw) : undefined, timeZone: c.confirmed?.timeZone ?? p.timeZone,
     deltaS: effectiveDelta(p, c), deltaSource: c.deltaOverride !== null ? 'exceção do clipe' : 'global',
     result: fresh(c) ? c.result : undefined,
     excludedReason: eligible.includes(c) ? undefined : excludeReason(c),
@@ -35,13 +36,13 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
 
   function excludeReason(c: Clip): string {
     const s = statuses.get(c.id);
-    if (s === 'aguardando-horario' || s === 'lendo') return 'Aguardando horário de início.';
-    if (s === 'precisa-revisao') return 'Horário precisa de revisão.';
-    if (s === 'aguardando-duracao') return 'Aguardando duração.';
-    if (s === 'editando') return 'Edição de horário pendente.';
-    if (s === 'sem-correspondencia') return 'Fora do período registrado da atividade.';
-    if (s === 'cobertura-parcial') return 'Cobertura parcial sem autorização para gerar com os dados disponíveis.';
-    return 'Não elegível.';
+    if (s === 'aguardando-horario' || s === 'lendo') return t('Aguardando horário de início.');
+    if (s === 'precisa-revisao') return t('Horário precisa de revisão.');
+    if (s === 'aguardando-duracao') return t('Aguardando duração.');
+    if (s === 'editando') return t('Edição de horário pendente.');
+    if (s === 'sem-correspondencia') return t('Fora do período registrado da atividade.');
+    if (s === 'cobertura-parcial') return t('Cobertura parcial sem autorização para gerar com os dados disponíveis.');
+    return t('Não elegível.');
   }
 
   const reportText = () => buildReport(act, p.destination!, reportClips(), p.timeZone);
@@ -63,22 +64,22 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
       z.file(c.result!.fileName!, c.result!.bytes!);
       if (c.result!.gpx) z.file(c.result!.gpx.fileName, c.result!.gpx.xml);
     }
-    z.file('relatorio_pacetake.txt', reportText());
-    z.file('manifesto_pacetake.json', JSON.stringify(manifest(), null, 2));
+    z.file(t('relatorio_pacetake.txt'), reportText());
+    z.file(t('manifesto_pacetake.json'), JSON.stringify(manifest(), null, 2));
     const blob = await z.generateAsync({ type: 'blob', compression: 'DEFLATE' });
     await save(blob, `${act.fileName.replace(/\.fit$/i, '')}_pacetake_${dest.fileSuffix}.zip`);
   };
 
-  const feedbackText = (c: Clip) => `PaceTake ${APP_VERSION} · ${dest.label} · ${c.feedback?.worked ? 'funcionou' : 'não funcionou'}${c.feedback?.reason ? ' · ' + c.feedback.reason : ''}${c.feedback?.appVersion ? ' · versão ' + c.feedback.appVersion : ''}${c.feedback?.os ? ' · ' + c.feedback.os : ''}`;
+  const feedbackText = (c: Clip) => `PaceTake ${APP_VERSION} · ${dest.label} · ${c.feedback?.worked ? t('funcionou') : t('não funcionou')}${c.feedback?.reason ? ' · ' + t(c.feedback.reason) : ''}${c.feedback?.appVersion ? ' · ' + t('versão {v}', { v: c.feedback.appVersion }) : ''}${c.feedback?.os ? ' · ' + c.feedback.os : ''}`;
 
   return (
     <>
       <div className="page-head">
         <div>
-          <h1>Gere os arquivos FIT.</h1>
-          <p className="lead">Um arquivo por gravação, já com o ajuste aplicado para {dest.label}.</p>
+          <h1>{t('Gere os arquivos FIT.')}</h1>
+          <p className="lead">{t('Um arquivo por gravação, já com o ajuste aplicado para {dest}.', { dest: dest.label })}</p>
         </div>
-        <label className="field" style={{ minWidth: 220 }}>Destino
+        <label className="field" style={{ minWidth: 220 }}>{t('Destino')}
           <select value={p.destination!} onChange={(e) => update((x) => ({ ...x, destination: e.target.value as typeof x.destination }))}>
             {DESTINATIONS.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
           </select>
@@ -87,7 +88,7 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
 
       {props.processing && (
         <div className="card stack-sm" aria-live="polite">
-          <div className="row between"><strong>Gerando {props.processing.done} de {props.processing.total}…</strong><button className="btn small" onClick={props.cancel}>Cancelar</button></div>
+          <div className="row between"><strong>{t('Gerando {done} de {total}…', { done: props.processing.done, total: props.processing.total })}</strong><button className="btn small" onClick={props.cancel}>{t('Cancelar')}</button></div>
           <div className="progress"><div style={{ width: `${(props.processing.done / Math.max(1, props.processing.total)) * 100}%` }} /></div>
         </div>
       )}
@@ -95,8 +96,8 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
       <div className="grid-side">
         <div className="stack">
           <div className="card stack-sm">
-            <h3>Resumo</h3>
-            <p className="small">{eligible.length} de {p.clips.length} clipe(s) serão gerados.</p>
+            <h3>{t('Resumo')}</h3>
+            <p className="small">{t('{n} de {total} clipe(s) serão gerados.', { n: eligible.length, total: p.clips.length })}</p>
             {excluded.length > 0 && (
               <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
                 {excluded.map((c) => <li key={c.id}><strong>{c.name}</strong>: {excludeReason(c)}</li>)}
@@ -104,32 +105,32 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
             )}
             {pendingGen.length > 0 && (
               <button className="btn primary" disabled={!!props.processing} onClick={() => props.generate(pendingGen.map((c) => c.id))}>
-                {generated.length ? `Gerar novamente (${pendingGen.length})` : pendingGen.length > 1 ? `Gerar ${pendingGen.length} arquivos FIT` : 'Gerar arquivo FIT'}
+                {generated.length ? t('Gerar novamente ({n})', { n: pendingGen.length }) : pendingGen.length > 1 ? t('Gerar {n} arquivos FIT', { n: pendingGen.length }) : t('Gerar arquivo FIT')}
               </button>
             )}
             {generated.length > 0 && (
               <div className="row">
-                <button className={`btn ${pendingGen.length ? '' : 'primary'}`} disabled={!!props.processing} onClick={zip}>Baixar tudo (ZIP)</button>
-                <button className="btn ghost small" onClick={() => save(new Blob([reportText()], { type: 'text/plain;charset=utf-8' }), 'relatorio_pacetake.txt')}>Relatório</button>
+                <button className={`btn ${pendingGen.length ? '' : 'primary'}`} disabled={!!props.processing} onClick={zip}>{t('Baixar tudo (ZIP)')}</button>
+                <button className="btn ghost small" onClick={() => save(new Blob([reportText()], { type: 'text/plain;charset=utf-8' }), t('relatorio_pacetake.txt'))}>{t('Relatório')}</button>
               </div>
             )}
-            {dlMsg && <Notice tone="info" title={dlMsg} />}
+            {dlMsg && <Notice tone="info" title={tx(dlMsg)} />}
             {inClaudeArtifact() && generated.length > 0 && (
-              <Notice tone="warn" title="Aqui no Claude, cada arquivo é salvo dentro de um .zip.">
-                Extraia o .zip antes de importar: o {dest.label} não abre ZIP. No celular, é mais simples abrir o PaceTake pelo link público, que salva o .fit direto: <a href={PUBLIC_URL} target="_blank" rel="noreferrer">{PUBLIC_URL.replace('https://', '')}</a>
+              <Notice tone="warn" title={t('Aqui no Claude, cada arquivo é salvo dentro de um .zip.')}>
+                {t('Extraia o .zip antes de importar: o {dest} não abre ZIP. No celular, é mais simples abrir o PaceTake pelo link público, que salva o .fit direto:', { dest: dest.label })} <a href={PUBLIC_URL} target="_blank" rel="noreferrer">{PUBLIC_URL.replace('https://', '')}</a>
               </Notice>
             )}
-            <p className="xs muted">O ZIP precisa ser extraído antes de importar. Os originais não são alterados.</p>
+            <p className="xs muted">{t('O ZIP precisa ser extraído antes de importar. Os originais não são alterados.')}</p>
           </div>
           <div className="card stack-sm">
-            <h3>Como usar no {dest.label}</h3>
-            <ol className="steps-list small">{dest.importSteps.map((s) => <li key={s}>{s}</li>)}</ol>
-            {dest.notes.map((n) => <p key={n} className="xs muted">• {n}</p>)}
+            <h3>{t('Como usar no {dest}', { dest: dest.label })}</h3>
+            <ol className="steps-list small">{dest.importSteps.map((s) => <li key={s}>{t(s)}</li>)}</ol>
+            {dest.notes.map((n) => <p key={n} className="xs muted">• {t(n)}</p>)}
           </div>
         </div>
 
         <div className="card">
-          {eligible.length === 0 && <Notice tone="warn" title="Nenhum clipe elegível.">Volte à sincronização e revise os horários.</Notice>}
+          {eligible.length === 0 && <Notice tone="warn" title={t('Nenhum clipe elegível.')}>{t('Volte à sincronização e revise os horários.')}</Notice>}
           {eligible.map((c) => {
             const r = fresh(c) ? c.result : undefined;
             const status = props.processing && !r ? 'processando' : statuses.get(c.id)!;
@@ -137,38 +138,38 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
               <div key={c.id} className="result-row">
                 <div className="stack-sm">
                   <div className="row"><span className="kind video">{c.name}</span><StatusPill status={status} />
-                    {c.feedback && <Pill tone={c.feedback.worked ? 'success' : 'error'}>{c.feedback.worked ? 'Funcionou no destino' : 'Não funcionou no destino'} (informado por você)</Pill>}
+                    {c.feedback && <Pill tone={c.feedback.worked ? 'success' : 'error'}>{c.feedback.worked ? t('Funcionou no destino (informado por você)') : t('Não funcionou no destino (informado por você)')}</Pill>}
                   </div>
-                  <span className="small muted num">{fmtInstant(c.confirmed!.startMs, c.confirmed!.timeZone, true)} · {fmtDur(c.durationS!)} · ajuste {fmtDelta(effectiveDelta(p, c))}</span>
+                  <span className="small muted num">{fmtInstant(c.confirmed!.startMs, c.confirmed!.timeZone, true)} · {fmtDur(c.durationS!)} · {t('ajuste {d}', { d: fmtDelta(effectiveDelta(p, c)) })}</span>
                   {r?.ok && (
                     <>
                       <span className="small fname"><strong className="num">{r.fileName}</strong></span>
-                      <Notice tone="success" title={r.gpx ? 'Arquivo FIT gerado e validado, com GPX alternativo.' : 'Arquivo FIT gerado e validado.'}>
-                        Importe o .fit no {dest.label} e confirme se os dados estão no tempo certo.
-                        {r.gpx && <> Se o app recusar o .fit, use o .gpx deste clipe ({r.gpx.pointCount} pontos com GPS).</>}
+                      <Notice tone="success" title={r.gpx ? t('Arquivo FIT gerado e validado, com GPX alternativo.') : t('Arquivo FIT gerado e validado.')}>
+                        {t('Importe o .fit no {dest} e confirme se os dados estão no tempo certo.', { dest: dest.label })}
+                        {r.gpx && <> {t('Se o app recusar o .fit, use o .gpx deste clipe ({n} pontos com GPS).', { n: r.gpx.pointCount })}</>}
                       </Notice>
-                      {r.coverage.status === 'partial' && <span className="small">Dados de {fmtDur(r.coverage.coveredFromS)} a {fmtDur(r.coverage.coveredToS)} do vídeo; o restante fica sem dados.</span>}
+                      {r.coverage.status === 'partial' && <span className="small">{t('Dados de {from} a {to} do vídeo; o restante fica sem dados.', { from: fmtDur(r.coverage.coveredFromS), to: fmtDur(r.coverage.coveredToS) })}</span>}
                       <span className="small muted">
-                        {r.recordCount} registros · {r.fieldsUsed.map((k) => INDICATOR_LABEL[k]).join(', ')}
-                        {r.distanceMode === 'relativa' && ` · distância começa em 0 neste trecho (${((r.distanceTotalM ?? 0) / 1000).toFixed(2).replace('.', ',')} km)`}
-                        {r.distanceMode === 'omitida' && ' · distância omitida (reinício não interpretado)'}
+                        {t('{n} registros', { n: r.recordCount })} · {r.fieldsUsed.map((k) => t(INDICATOR_LABEL[k])).join(', ')}
+                        {r.distanceMode === 'relativa' && ` · ${t('distância começa em 0 neste trecho ({km} km)', { km: fmtDec((r.distanceTotalM ?? 0) / 1000, 2) })}`}
+                        {r.distanceMode === 'omitida' && ` · ${t('distância omitida (reinício não interpretado)')}`}
                       </span>
                       <details>
-                        <summary>Verificações e alterações</summary>
-                        <ul className="checks">{r.checks.map((k) => <li key={k.id} className={k.ok ? '' : 'fail'}>{k.label}{k.detail ? ` (${k.detail})` : ''}</li>)}</ul>
-                        {r.omittedFields.length > 0 && <p className="xs muted" style={{ marginTop: 8 }}>Não incluídos: {r.omittedFields.join(', ')}.</p>}
-                        <p className="xs muted">Validação interna. A importação no destino só é confirmada por você.</p>
+                        <summary>{t('Verificações e alterações')}</summary>
+                        <ul className="checks">{r.checks.map((k) => <li key={k.id} className={k.ok ? '' : 'fail'}>{tx(k.label)}{k.detail ? ` (${tx(k.detail)})` : ''}</li>)}</ul>
+                        {r.omittedFields.length > 0 && <p className="xs muted" style={{ marginTop: 8 }}>{t('Não incluídos: {list}.', { list: r.omittedFields.map(tx).join(', ') })}</p>}
+                        <p className="xs muted">{t('Validação interna. A importação no destino só é confirmada por você.')}</p>
                       </details>
                       <Feedback clip={c} onChange={(fb) => updateClip(c.id, (x) => ({ ...x, feedback: fb }))} onCopy={() => { void navigator.clipboard?.writeText(feedbackText(c)); setCopied(c.id); }} copied={copied === c.id} />
                     </>
                   )}
-                  {r && !r.ok && <Notice tone="error" title="Erro de exportação">{r.blockedReason} {r.checks.filter((k) => !k.ok).map((k) => k.label).join(', ')}</Notice>}
+                  {r && !r.ok && <Notice tone="error" title={t('Erro de exportação')}>{r.blockedReason ? tx(r.blockedReason) : ''} {r.checks.filter((k) => !k.ok).map((k) => tx(k.label)).join(', ')}</Notice>}
                 </div>
                 <div>
                   {r?.ok && (
                     <div className="dl-actions">
-                      <button className="btn" onClick={() => save(new Blob([r.bytes! as BlobPart], { type: 'application/octet-stream' }), r.fileName!)}>Baixar FIT</button>
-                      {r.gpx && <button className="btn ghost small" onClick={() => save(new Blob([r.gpx!.xml], { type: 'application/gpx+xml' }), r.gpx!.fileName)}>Baixar GPX (alternativa)</button>}
+                      <button className="btn" onClick={() => save(new Blob([r.bytes! as BlobPart], { type: 'application/octet-stream' }), r.fileName!)}>{t('Baixar FIT')}</button>
+                      {r.gpx && <button className="btn ghost small" onClick={() => save(new Blob([r.gpx!.xml], { type: 'application/gpx+xml' }), r.gpx!.fileName)}>{t('Baixar GPX (alternativa)')}</button>}
                     </div>
                   )}
                 </div>
@@ -179,8 +180,8 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
       </div>
 
       <div className="footer-bar" style={{ margin: '0 -24px -24px' }}>
-        <button className="btn ghost" onClick={() => props.setStep(2)}>Revisar horários</button>
-        <span className="small muted">Alterar horário, ajuste ou destino invalida o arquivo anterior daquele clipe. A geração sempre parte do FIT original.</span>
+        <button className="btn ghost" onClick={() => props.setStep(2)}>{t('Revisar horários')}</button>
+        <span className="small muted">{t('Alterar horário, ajuste ou destino invalida o arquivo anterior daquele clipe. A geração sempre parte do FIT original.')}</span>
       </div>
     </>
   );
@@ -190,26 +191,26 @@ function Feedback({ clip, onChange, onCopy, copied }: { clip: Clip; onChange: (f
   const fb = clip.feedback;
   return (
     <details>
-      <summary>Funcionou no destino?</summary>
+      <summary>{t('Funcionou no destino?')}</summary>
       <div className="stack-sm" style={{ marginTop: 8 }}>
         <div className="row">
-          <button className="btn small" aria-pressed={fb?.worked === true} onClick={() => onChange({ ...fb, worked: true, reason: undefined })}>Sim, os dados apareceram no tempo certo</button>
-          <button className="btn small" aria-pressed={fb?.worked === false} onClick={() => onChange({ ...fb, worked: false })}>Não funcionou</button>
+          <button className="btn small" aria-pressed={fb?.worked === true} onClick={() => onChange({ ...fb, worked: true, reason: undefined })}>{t('Sim, os dados apareceram no tempo certo')}</button>
+          <button className="btn small" aria-pressed={fb?.worked === false} onClick={() => onChange({ ...fb, worked: false })}>{t('Não funcionou')}</button>
         </div>
         {fb?.worked === false && (
-          <label className="field">Motivo
+          <label className="field">{t('Motivo')}
             <select value={fb.reason ?? ''} onChange={(e) => onChange({ ...fb, reason: e.target.value })}>
-              <option value="">Escolha</option>{REASONS.map((r) => <option key={r}>{r}</option>)}
+              <option value="">{t('Escolha')}</option>{REASONS.map((r) => <option key={r} value={r}>{t(r)}</option>)}
             </select>
           </label>
         )}
         {fb && (
           <div className="grid-2" style={{ gap: 12 }}>
-            <label className="field">Versão do app (opcional)<input type="text" value={fb.appVersion ?? ''} onChange={(e) => onChange({ ...fb, appVersion: e.target.value })} /></label>
-            <label className="field">Sistema (opcional)<input type="text" value={fb.os ?? ''} onChange={(e) => onChange({ ...fb, os: e.target.value })} placeholder="iOS 19, Android 16…" /></label>
+            <label className="field">{t('Versão do app (opcional)')}<input type="text" value={fb.appVersion ?? ''} onChange={(e) => onChange({ ...fb, appVersion: e.target.value })} /></label>
+            <label className="field">{t('Sistema (opcional)')}<input type="text" value={fb.os ?? ''} onChange={(e) => onChange({ ...fb, os: e.target.value })} placeholder="iOS 19, Android 16…" /></label>
           </div>
         )}
-        {fb && <div className="row"><button className="btn small ghost" onClick={onCopy}>{copied ? 'Copiado' : 'Copiar resumo do retorno'}</button><span className="xs muted">Nada é enviado automaticamente. O resumo não inclui arquivos, rotas ou horários.</span></div>}
+        {fb && <div className="row"><button className="btn small ghost" onClick={onCopy}>{copied ? t('Copiado') : t('Copiar resumo do retorno')}</button><span className="xs muted">{t('Nada é enviado automaticamente. O resumo não inclui arquivos, rotas ou horários.')}</span></div>}
       </div>
     </details>
   );

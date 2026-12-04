@@ -7,6 +7,7 @@ import { indicatorStats, isUsefulSample, sampleHas } from './fit';
 import { APP_VERSION, PROFILE_VERSION, destinationById } from './destinations';
 import { fmtDelta, tzOffsetMinutes } from './time';
 import { buildGpx, type GpxField } from './gpx';
+import { t } from '../i18n';
 
 const FIT_EPOCH_MS = 631065600000;
 /** Tolerância de borda: amostragem discreta não torna um clipe parcial (CA17). */
@@ -159,11 +160,11 @@ export interface DeriveResult {
 
 export function sanitizeName(name: string): string {
   const base = name.replace(/\.[^.]+$/, '');
-  return base.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'clipe';
+  return base.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || t('clipe');
 }
 
 export function derivedFileName(clipName: string, dest: DestinationId, partial: boolean, ext: 'fit' | 'gpx' = 'fit'): string {
-  return `${sanitizeName(clipName)}_video_${destinationById(dest).fileSuffix}${partial ? '_parcial' : ''}.${ext}`;
+  return `${sanitizeName(clipName)}_video_${destinationById(dest).fileSuffix}${partial ? t('_parcial') : ''}.${ext}`;
 }
 
 const toFitDate = (msv: number) => new Date(Math.floor(msv / 1000) * 1000);
@@ -207,10 +208,10 @@ export function deriveFit(inp: DeriveInput): DeriveResult {
   const base: DeriveResult = {
     ok: false, coverage, recordCount: 0, distanceMode: 'ausente', omittedFields: [], fieldsUsed: [], checks: [], outStart: C, outEnd: endOut,
   };
-  if (!Number.isInteger(timing.deltaS)) return { ...base, blockedReason: 'O ajuste deve ser em segundos inteiros.' };
-  if (!(timing.durationS > 0)) return { ...base, blockedReason: 'A duração do clipe precisa ser positiva.' };
-  if (coverage.status === 'none') return { ...base, blockedReason: 'Este clipe está fora do período registrado. Revise o horário ou selecione outra atividade.' };
-  if (coverage.status === 'partial' && !inp.allowPartial) return { ...base, blockedReason: 'Cobertura parcial: confirme que deseja gerar com os dados disponíveis.' };
+  if (!Number.isInteger(timing.deltaS)) return { ...base, blockedReason: t('O ajuste deve ser em segundos inteiros.') };
+  if (!(timing.durationS > 0)) return { ...base, blockedReason: t('A duração do clipe precisa ser positiva.') };
+  if (coverage.status === 'none') return { ...base, blockedReason: t('Este clipe está fora do período registrado. Revise o horário ou selecione outra atividade.') };
+  if (coverage.status === 'partial' && !inp.allowPartial) return { ...base, blockedReason: t('Cobertura parcial: confirme que deseja gerar com os dados disponíveis.') };
 
   const samples = samplesInWindow(act.records, coverage.window);
   const dest = destinationById(inp.destination);
@@ -227,9 +228,9 @@ export function deriveFit(inp: DeriveInput): DeriveResult {
   }
 
   const omitted = new Set<string>(act.omittedRecordFields);
-  if (act.developerFieldCount) omitted.add('campos de desenvolvedor');
-  if (distanceMode === 'omitida') omitted.add('distance (queda ou reinício não interpretado)');
-  if (!coverage.timer.known) omitted.add('tempo ativo do temporizador (sem eventos na origem)');
+  if (act.developerFieldCount) omitted.add(t('campos de desenvolvedor'));
+  if (distanceMode === 'omitida') omitted.add(t('distance (queda ou reinício não interpretado)'));
+  if (!coverage.timer.known) omitted.add(t('tempo ativo do temporizador (sem eventos na origem)'));
 
   const enc = new Encoder();
   const ts = (t: number) => toFitDate(t);
@@ -317,11 +318,11 @@ export function deriveFit(inp: DeriveInput): DeriveResult {
   };
   result.checks = validateDerived(bytes, inp, result, samples);
   result.ok = result.checks.every((c) => c.ok);
-  if (!result.ok) { result.blockedReason = 'O arquivo gerado não passou na validação interna e não será entregue.'; delete result.bytes; return result; }
+  if (!result.ok) { result.blockedReason = t('O arquivo gerado não passou na validação interna e não será entregue.'); delete result.bytes; return result; }
   if (dest.gpxAlternative) {
     const g = buildGpx({
       name: inp.clipName, sport: act.sport, creator: `PaceTake ${APP_VERSION}`, startMs: C, samples, deltaMs,
-      description: `Gerado pelo PaceTake a partir de ${act.fileName} para o clipe ${inp.clipName}. Horários ajustados em ${fmtDelta(timing.deltaS)} (câmera − atividade).`,
+      description: t('Gerado pelo PaceTake a partir de {file} para o clipe {clip}. Horários ajustados em {delta} (câmera − atividade).', { file: act.fileName, clip: inp.clipName, delta: fmtDelta(timing.deltaS) }),
     });
     if (g) result.gpx = { xml: g.xml, fileName: derivedFileName(inp.clipName, inp.destination, partial, 'gpx'), pointCount: g.pointCount, fields: g.fields };
   }
@@ -335,40 +336,40 @@ export function validateDerived(bytes: Uint8Array, inp: DeriveInput, res: Derive
   const stream = Stream.fromByteArray(bytes);
   const dec = new Decoder(stream);
   const sig = dec.isFIT();
-  add('assinatura', 'Assinatura FIT', sig);
+  add('assinatura', t('Assinatura FIT'), sig);
   const integ = sig && dec.checkIntegrity();
-  add('crc', 'Tamanho e CRC', integ);
-  add('cabecalho', 'Cabeçalho no padrão FIT 1.0', bytes[0] === 14 && bytes[1] === FIT_PROTOCOL_1_0 && CrcCalculator.calculateCRC(bytes, 0, 12) === (bytes[12] | (bytes[13] << 8)));
+  add('crc', t('Tamanho e CRC'), integ);
+  add('cabecalho', t('Cabeçalho no padrão FIT 1.0'), bytes[0] === 14 && bytes[1] === FIT_PROTOCOL_1_0 && CrcCalculator.calculateCRC(bytes, 0, 12) === (bytes[12] | (bytes[13] << 8)));
   if (!integ) return checks;
   const { messages, errors } = dec.read();
-  add('leitura', 'Leitura completa sem erros', errors.length === 0, errors.length ? String(errors[0]) : undefined);
+  add('leitura', t('Leitura completa sem erros'), errors.length === 0, errors.length ? String(errors[0]) : undefined);
   const m = messages as Record<string, Record<string, unknown>[] | undefined>;
-  add('tipo', 'Tipo atividade e sessão única', m.fileIdMesgs?.[0]?.type === 'activity' && (m.sessionMesgs?.length ?? 0) === 1 && (m.lapMesgs?.length ?? 0) === 1);
+  add('tipo', t('Tipo atividade e sessão única'), m.fileIdMesgs?.[0]?.type === 'activity' && (m.sessionMesgs?.length ?? 0) === 1 && (m.lapMesgs?.length ?? 0) === 1);
   const recs = m.recordMesgs ?? [];
-  add('contagem', 'Registros da janela selecionados', recs.length === res.recordCount && res.recordCount === srcSamples.filter((s) => isUsefulSample(s)).length,
-    `${recs.length} registros`);
+  add('contagem', t('Registros da janela selecionados'), recs.length === res.recordCount && res.recordCount === srcSamples.filter((s) => isUsefulSample(s)).length,
+    t('{n} registros', { n: recs.length }));
   const C = res.outStart, E = res.outEnd;
   const times = recs.map((r) => (r.timestamp as Date).getTime());
   const inWin = times.every((t) => t >= C && t < E);
-  add('janela', 'Registros dentro do intervalo do vídeo', inWin);
+  add('janela', t('Registros dentro do intervalo do vídeo'), inWin);
   let ordered = true; for (let i = 1; i < times.length; i++) if (times[i] <= times[i - 1]) ordered = false;
-  add('ordem', 'Ordem cronológica', ordered);
+  add('ordem', t('Ordem cronológica'), ordered);
   // ajuste aplicado exatamente uma vez
   const delta = inp.timing.deltaS * 1000;
   const once = srcSamples.filter((s) => isUsefulSample(s)).every((s, i) => times[i] === s.t + delta);
-  add('ajuste', 'Ajuste aplicado uma única vez', once);
+  add('ajuste', t('Ajuste aplicado uma única vez'), once);
   const sess = m.sessionMesgs?.[0];
   const sStart = (sess?.startTime as Date | undefined)?.getTime();
-  add('resumo', 'Início e duração da sessão iguais ao clipe', sStart === C && Math.abs(((sess?.totalElapsedTime as number) ?? -1) - inp.timing.durationS) < 0.002);
+  add('resumo', t('Início e duração da sessão iguais ao clipe'), sStart === C && Math.abs(((sess?.totalElapsedTime as number) ?? -1) - inp.timing.durationS) < 0.002);
   // posição da primeira amostra confere com a prévia
   if (times.length) {
     const firstPos = (times[0] - C) / 1000;
     const expected = res.coverage.leadMissingS;
-    add('previa', 'Início dos dados confere com a prévia', Math.abs(firstPos - expected) <= 1.0 || (expected === 0 && firstPos <= 1.0), `dados a partir de ${firstPos.toFixed(0)} s`);
+    add('previa', t('Início dos dados confere com a prévia'), Math.abs(firstPos - expected) <= 1.0 || (expected === 0 && firstPos <= 1.0), t('dados a partir de {s} s', { s: firstPos.toFixed(0) }));
   }
   if (res.distanceMode === 'relativa') {
     const d0 = recs.find((r) => typeof r.distance === 'number')?.distance as number | undefined;
-    add('distancia', 'Distância começa em zero no trecho', d0 !== undefined && Math.abs(d0) < 0.01);
+    add('distancia', t('Distância começa em zero no trecho'), d0 !== undefined && Math.abs(d0) < 0.01);
   }
   // nenhuma medição inventada: campos presentes só onde havia na origem
   const usefulSrc = srcSamples.filter((x) => isUsefulSample(x));
@@ -377,6 +378,6 @@ export function validateDerived(bytes: Uint8Array, inp: DeriveInput, res: Derive
     if (!s) return true;
     return (r.heartRate !== undefined && !sampleHas(s, 'heartRate')) || (r.enhancedSpeed !== undefined && !sampleHas(s, 'speed'));
   });
-  add('sem-invencao', 'Nenhuma medição preenchida artificialmente', !fabricated);
+  add('sem-invencao', t('Nenhuma medição preenchida artificialmente'), !fabricated);
   return checks;
 }

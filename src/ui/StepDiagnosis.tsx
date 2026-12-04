@@ -12,21 +12,27 @@ import {
   applyDraft, applyZoneToPending, coverageOf, editorBase, editorSig, initialDraft, isBlocked, liveDraft, needsOnlyZone, pendingText,
   type DraftField, type StepCtx, type TimeDraft,
 } from './project';
+import { fmtInt, t, tk, tx } from '../i18n';
 
 /** Seletor de fuso com nome amigável e deslocamento (RNF08). Sem valor padrão presumido. */
-export function ZoneSelect({ value, onChange, at, id, placeholder = 'Escolha o fuso' }: { value: string; onChange: (v: string) => void; at: number; id?: string; placeholder?: string }) {
+export function ZoneSelect({ value, onChange, at, id, placeholder = t('Escolha o fuso') }: { value: string; onChange: (v: string) => void; at: number; id?: string; placeholder?: string }) {
   const all = listTimeZones();
   const common = new Set(COMMON_ZONES.map((z) => z.id));
-  const label = (z: string) => `${COMMON_ZONES.find((c) => c.id === z)?.label ?? z.replace(/_/g, ' ')} (${fmtOffset(tzOffsetMinutes(z, at))})`;
+  const named = (z: string) => COMMON_ZONES.find((c) => c.id === z)?.label;
+  const label = (z: string) => `${named(z) ? t(named(z)!) : z.replace(/_/g, ' ')} (${fmtOffset(tzOffsetMinutes(z, at))})`;
   return (
     <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="" disabled>{placeholder}</option>
-      <optgroup label="Mais usados">{COMMON_ZONES.map((z) => <option key={z.id} value={z.id}>{label(z.id)}</option>)}</optgroup>
-      <optgroup label="Todos">{all.filter((z) => !common.has(z)).map((z) => <option key={z} value={z}>{label(z)}</option>)}</optgroup>
+      <optgroup label={t('Mais usados')}>{COMMON_ZONES.map((z) => <option key={z.id} value={z.id}>{label(z.id)}</option>)}</optgroup>
+      <optgroup label={t('Todos')}>{all.filter((z) => !common.has(z)).map((z) => <option key={z} value={z}>{label(z)}</option>)}</optgroup>
       {value && !all.includes(value) && !common.has(value) && <option value={value}>{label(value)}</option>}
     </select>
   );
 }
+
+/** Nome amigável de um fuso, no idioma atual (ou o identificador IANA). */
+export const zoneName = (id: string) => { const z = COMMON_ZONES.find((c) => c.id === id); return z ? t(z.label) : id; };
+const DURATION_SOURCE = { metadados: tk('metadados'), manual: tk('manual') } as const;
 
 /** Instante de referência para mostrar o deslocamento dos fusos (horário de verão). */
 const refInstant = (p: StepCtx['p'], c?: Clip) =>
@@ -49,12 +55,12 @@ export function StepDiagnosis(props: StepCtx & { onFit: (f: File) => void }) {
     <>
       <div className="page-head">
         <div>
-          <h1>Confira os horários.</h1>
-          <p className="lead">O início de cada vídeo vem dos metadados. Só pedimos o que não foi possível ler.</p>
+          <h1>{t('Confira os horários.')}</h1>
+          <p className="lead">{t('O início de cada vídeo vem dos metadados. Só pedimos o que não foi possível ler.')}</p>
         </div>
-        <label className="field" style={{ minWidth: 220 }}>Destino
+        <label className="field" style={{ minWidth: 220 }}>{t('Destino')}
           <select id="dest-select" value={p.destination ?? ''} onChange={(e) => update((x) => ({ ...x, destination: e.target.value as DestinationId }))}>
-            <option value="" disabled>Escolha o destino</option>
+            <option value="" disabled>{t('Escolha o destino')}</option>
             {DESTINATIONS.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
           </select>
         </label>
@@ -64,42 +70,42 @@ export function StepDiagnosis(props: StepCtx & { onFit: (f: File) => void }) {
         <div className="stack side-info">
           {act ? (
             <div className="card stack-sm" id="sec-activity">
-              <span className="kind activity">Atividade FIT</span>
+              <span className="kind activity">{t('Atividade FIT')}</span>
               <strong style={{ overflowWrap: 'anywhere' }}>{act.fileName}</strong>
               <table className="kv num"><tbody>
-                <tr><td>Esporte</td><td>{SPORT_LABEL[act.sport] ?? act.sport}</td></tr>
-                <tr><td>Início</td><td>{fmtInstant(act.sessionStart, p.timeZone, true)}</td></tr>
-                <tr><td>Fim</td><td>{fmtInstant(act.sessionEnd, p.timeZone, true)}</td></tr>
-                <tr><td>Tempo decorrido</td><td>{fmtDur(act.elapsedS, true)}</td></tr>
-                <tr><td>Tempo ativo</td><td>{act.timerS !== undefined ? fmtDur(act.timerS, true) : 'não informado'}</td></tr>
-                <tr><td>Registros</td><td>{act.records.length.toLocaleString('pt-BR')} (a cada ~{act.medianIntervalS} s)</td></tr>
-                <tr><td>Pausas</td><td>{act.pauses.length ? act.pauses.map((x) => `${fmtInstant(x.start, p.timeZone)} (${fmtDur((x.end - x.start) / 1000)})`).join(', ') : 'nenhuma'}</td></tr>
-                <tr><td>Intervalos sem amostras</td><td>{act.gaps.length ? act.gaps.map((g) => `${fmtInstant(g.start, p.timeZone)} (${fmtDur((g.end - g.start) / 1000)})`).join(', ') : 'nenhum'}</td></tr>
+                <tr><td>{t('Esporte')}</td><td>{SPORT_LABEL[act.sport] ? t(SPORT_LABEL[act.sport]) : act.sport}</td></tr>
+                <tr><td>{t('Início')}</td><td>{fmtInstant(act.sessionStart, p.timeZone, true)}</td></tr>
+                <tr><td>{t('Fim')}</td><td>{fmtInstant(act.sessionEnd, p.timeZone, true)}</td></tr>
+                <tr><td>{t('Tempo decorrido')}</td><td>{fmtDur(act.elapsedS, true)}</td></tr>
+                <tr><td>{t('Tempo ativo')}</td><td>{act.timerS !== undefined ? fmtDur(act.timerS, true) : t('não informado')}</td></tr>
+                <tr><td>{t('Registros')}</td><td>{t('{n} (a cada ~{s} s)', { n: fmtInt(act.records.length), s: act.medianIntervalS })}</td></tr>
+                <tr><td>{t('Pausas')}</td><td>{act.pauses.length ? act.pauses.map((x) => `${fmtInstant(x.start, p.timeZone)} (${fmtDur((x.end - x.start) / 1000)})`).join(', ') : t('nenhuma')}</td></tr>
+                <tr><td>{t('Intervalos sem amostras')}</td><td>{act.gaps.length ? act.gaps.map((g) => `${fmtInstant(g.start, p.timeZone)} (${fmtDur((g.end - g.start) / 1000)})`).join(', ') : t('nenhum')}</td></tr>
               </tbody></table>
               <div className="stack-sm">
-                <span className="small muted">Indicadores encontrados</span>
+                <span className="small muted">{t('Indicadores encontrados')}</span>
                 <div className="row" style={{ gap: 6 }}>
-                  {act.indicators.map((i) => <Pill key={i.key} tone={dest?.indicators.includes(i.key) ? 'info' : 'neutral'}>{INDICATOR_LABEL[i.key]}</Pill>)}
+                  {act.indicators.map((i) => <Pill key={i.key} tone={dest?.indicators.includes(i.key) ? 'info' : 'neutral'}>{t(INDICATOR_LABEL[i.key])}</Pill>)}
                 </div>
-                {dest && <span className="xs muted">Presença no FIT não garante exibição no {dest.label}; a confirmação vem do teste no destino.</span>}
+                {dest && <span className="xs muted">{t('Presença no FIT não garante exibição no {dest}; a confirmação vem do teste no destino.', { dest: dest.label })}</span>}
               </div>
-              {act.warnings.map((w) => <Notice key={w} tone="warn" title="Atenção">{w}</Notice>)}
-              <label className="field" style={{ marginTop: 8 }}>Fuso de exibição dos horários
+              {act.warnings.map((w) => <Notice key={w} tone="warn" title={t('Atenção')}>{tx(w)}</Notice>)}
+              <label className="field" style={{ marginTop: 8 }}>{t('Fuso de exibição dos horários')}
                 <ZoneSelect value={p.timeZone} onChange={(v) => update((x) => ({ ...x, timeZone: v }))} at={act.sessionStart} />
               </label>
-              <span className="xs muted">Só muda como os horários aparecem; não altera nenhum instante nem o ajuste.</span>
+              <span className="xs muted">{t('Só muda como os horários aparecem; não altera nenhum instante nem o ajuste.')}</span>
             </div>
           ) : (
             <div className="card stack-sm" id="sec-activity">
-              <span className="kind activity">Atividade FIT</span>
-              {p.fitLoading ? <Notice tone="info" title="Lendo a atividade…">Conferindo estrutura, sessão e registros.</Notice> : (
+              <span className="kind activity">{t('Atividade FIT')}</span>
+              {p.fitLoading ? <Notice tone="info" title={t('Lendo a atividade…')}>{t('Conferindo estrutura, sessão e registros.')}</Notice> : (
                 <>
                   {p.fitError
-                    ? <Notice tone="error" title="Não foi possível usar este arquivo.">{p.fitError.message}{p.fitError.detail && <div className="xs muted">Detalhe: {p.fitError.detail}</div>}</Notice>
-                    : <p className="small muted">Ainda não selecionada. Você pode informar os horários dos vídeos agora; a atividade é necessária para sincronizar.</p>}
+                    ? <Notice tone="error" title={t('Não foi possível usar este arquivo.')}>{tx(p.fitError.message)}{p.fitError.detail && <div className="xs muted">{t('Detalhe: {detail}', { detail: tx(p.fitError.detail) })}</div>}</Notice>
+                    : <p className="small muted">{t('Ainda não selecionada. Você pode informar os horários dos vídeos agora; a atividade é necessária para sincronizar.')}</p>}
                   <input ref={fitRef} type="file" className="sr-only" tabIndex={-1} aria-hidden="true"
                     onChange={(e) => { const f = e.target.files?.[0]; if (f) props.onFit(f); e.target.value = ''; }} />
-                  <button className="btn" style={{ justifySelf: 'start' }} onClick={() => fitRef.current?.click()}>Selecionar arquivo FIT</button>
+                  <button className="btn" style={{ justifySelf: 'start' }} onClick={() => fitRef.current?.click()}>{t('Selecionar arquivo FIT')}</button>
                 </>
               )}
             </div>
@@ -108,32 +114,32 @@ export function StepDiagnosis(props: StepCtx & { onFit: (f: File) => void }) {
 
         <div className="stack side-main">
           <div className="card stack-sm" id="sec-footage">
-            <strong>Os vídeos são os originais da câmera?</strong>
-            <p className="xs muted">Filmagem original, em velocidade normal. Câmera lenta, timelapse e vídeos editados ou reexportados não são suportados.</p>
+            <strong>{t('Os vídeos são os originais da câmera?')}</strong>
+            <p className="xs muted">{t('Filmagem original, em velocidade normal. Câmera lenta, timelapse e vídeos editados ou reexportados não são suportados.')}</p>
             <div className="row" style={{ gap: 8 }}>
-              <button className="btn small" aria-pressed={p.footageOk === true} onClick={() => update((x) => ({ ...x, footageOk: true }))}>Sim, originais</button>
-              <button className="btn small" aria-pressed={p.footageOk === false} onClick={() => update((x) => ({ ...x, footageOk: false }))}>Não ou não sei</button>
+              <button className="btn small" aria-pressed={p.footageOk === true} onClick={() => update((x) => ({ ...x, footageOk: true }))}>{t('Sim, originais')}</button>
+              <button className="btn small" aria-pressed={p.footageOk === false} onClick={() => update((x) => ({ ...x, footageOk: false }))}>{t('Não ou não sei')}</button>
             </div>
-            {p.footageOk === false && <Notice tone="error" title="Este fluxo precisa da filmagem original.">Selecione os arquivos copiados direto da câmera. Vídeos editados perdem a referência de horário.</Notice>}
+            {p.footageOk === false && <Notice tone="error" title={t('Este fluxo precisa da filmagem original.')}>{t('Selecione os arquivos copiados direto da câmera. Vídeos editados perdem a referência de horário.')}</Notice>}
           </div>
 
           {onlyZone.length > 0 && (
             <div className="notice warn stack-sm" role="status">
-              <strong>{onlyZone.length === 1 ? 'Falta só o fuso de 1 clipe.' : `Falta só o fuso de ${onlyZone.length} clipes.`}</strong>
-              <span className="small">Data e horário foram lidos dos metadados. Informe em qual fuso a câmera gravou; o restante não precisa ser digitado.</span>
+              <strong>{onlyZone.length === 1 ? t('Falta só o fuso de 1 clipe.') : t('Falta só o fuso de {n} clipes.', { n: onlyZone.length })}</strong>
+              <span className="small">{t('Data e horário foram lidos dos metadados. Informe em qual fuso a câmera gravou; o restante não precisa ser digitado.')}</span>
               <div className="row" style={{ alignItems: 'end' }}>
-                <label className="field" style={{ flex: 1, minWidth: 220 }}>Fuso da gravação
+                <label className="field" style={{ flex: 1, minWidth: 220 }}>{t('Fuso da gravação')}
                   <ZoneSelect value={bulkTz} onChange={setBulkTz} at={refInstant(p, onlyZone[0])} />
                 </label>
                 <button className="btn" disabled={!bulkTz} onClick={() => {
                   const r = applyZoneToPending(p, bulkTz, props.drafts);
                   update(() => r.p);
                   for (const id of Object.keys(props.drafts)) if (!(id in r.drafts)) props.setDraft(id, null);
-                }}>Aplicar</button>
+                }}>{t('Aplicar')}</button>
               </div>
               {act && actZone && !bulkTz && (
                 <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => setBulkTz(actZone)}>
-                  Usar o fuso registrado na atividade ({fmtOffset(act.localOffsetMin!)})
+                  {t('Usar o fuso registrado na atividade ({off})', { off: fmtOffset(act.localOffsetMin!) })}
                 </button>
               )}
             </div>
@@ -143,7 +149,7 @@ export function StepDiagnosis(props: StepCtx & { onFit: (f: File) => void }) {
               <button key={c.id} className="clip-item" aria-pressed={c.id === sel?.id} onClick={() => update((x) => ({ ...x, focusClipId: c.id }))} role="listitem">
                 <span className="row between"><span className="n">{c.name}</span><StatusPill status={statuses.get(c.id)!} /></span>
                 <span className="small muted num">
-                  {c.confirmed && !c.editing ? `${fmtInstant(c.confirmed.startMs, c.confirmed.timeZone, true)} (${fmtOffset(tzOffsetMinutes(c.confirmed.timeZone, c.confirmed.startMs))})` : c.pending?.date && c.pending.time && !c.editing ? `Lido do arquivo: ${fmtDateBR(c.pending.date)} ${fmtTimeHMS(c.pending.time)} · ${pendingText(c)}` : pendingText(c).replace(/^./, (m) => m.toUpperCase())}
+                  {c.confirmed && !c.editing ? `${fmtInstant(c.confirmed.startMs, c.confirmed.timeZone, true)} (${fmtOffset(tzOffsetMinutes(c.confirmed.timeZone, c.confirmed.startMs))})` : c.pending?.date && c.pending.time && !c.editing ? `${t('Lido do arquivo: {when}', { when: `${fmtDateBR(c.pending.date)} ${fmtTimeHMS(c.pending.time)}` })} · ${pendingText(c)}` : pendingText(c).replace(/^./, (m) => m.toUpperCase())}
                   {c.durationS ? ` · ${fmtDur(c.durationS)}` : ''}
                 </span>
               </button>
@@ -153,11 +159,11 @@ export function StepDiagnosis(props: StepCtx & { onFit: (f: File) => void }) {
         </div>
       </div>
 
-      <NeedsPanel needs={props.nextNeeds} attempted={props.attempted} target="Sincronização" onAction={props.runAction} />
+      <NeedsPanel needs={props.nextNeeds} attempted={props.attempted} target={t('Sincronização')} onAction={props.runAction} />
       <div className="footer-bar" style={{ margin: '0 -24px -24px' }}>
-        <button className="btn ghost" onClick={() => props.setStep(0)}>Voltar</button>
-        <span className="small muted">{blocked ? 'Resolva os itens acima para sincronizar.' : 'Horários digitados são aplicados ao continuar.'}</span>
-        <button className="btn primary" onClick={() => props.go(2)}>Sincronizar</button>
+        <button className="btn ghost" onClick={() => props.setStep(0)}>{t('Voltar')}</button>
+        <span className="small muted">{blocked ? t('Resolva os itens acima para sincronizar.') : t('Horários digitados são aplicados ao continuar.')}</span>
+        <button className="btn primary" onClick={() => props.go(2)}>{t('Sincronizar')}</button>
       </div>
     </>
   );
@@ -179,9 +185,9 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
   // data, horário e fuso ficam sempre editáveis; só a duração lida aparece como valor com "Alterar"
   const showField = (k: DraftField) => k !== 'duration' || editing || needs.has(k) || !!open[k] || !clip.durationS;
   const review = !editing && !!pend?.review;
-  const mark = (k: 'date' | 'time' | 'tz') => (review && k !== 'tz' ? 'confira no app da câmera'
-    : needs.has(k) || (k === 'tz' ? !base.tz : k === 'date' ? !base.date : !base.time) ? 'necessário'
-    : editing ? '' : 'lido do arquivo');
+  const mark = (k: 'date' | 'time' | 'tz') => (review && k !== 'tz' ? tk('confira no app da câmera')
+    : needs.has(k) || (k === 'tz' ? !base.tz : k === 'date' ? !base.date : !base.time) ? tk('necessário')
+    : editing ? '' : tk('lido do arquivo'));
   const cov = coverageOf(p, clip);
   const needsInput = !clip.confirmed || !clip.durationS;
   // sem o nome original da câmera (cópia da galeria ou cadastro manual), a hora com segundos vem do nome original
@@ -200,9 +206,9 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
   };
 
   const endPreview = (() => {
-    const dt = parseDateBR(d.date), t = parseTimeHMS(d.time), dur = parseDur(d.dur);
-    if (!dt || !t || !d.tz || dur === null || !(dur > 0)) return null;
-    const s = wallClockToInstant({ ...dt, ...t }, d.tz);
+    const dt = parseDateBR(d.date), tm = parseTimeHMS(d.time), dur = parseDur(d.dur);
+    if (!dt || !tm || !d.tz || dur === null || !(dur > 0)) return null;
+    const s = wallClockToInstant({ ...dt, ...tm }, d.tz);
     return { end: s + dur * 1000, utc: new Date(s).toISOString().replace('.000Z', ' UTC').replace('T', ' ') };
   })();
 
@@ -210,69 +216,69 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
     <div className="card stack" id="clip-editor">
       <div className="row between">
         <div>
-          <span className="kind video">Clipe de vídeo</span>
+          <span className="kind video">{t('Clipe de vídeo')}</span>
           <h3 style={{ overflowWrap: 'anywhere' }}>{clip.name}</h3>
         </div>
-        {clip.meta?.ok && <span className="small muted num">{clip.meta.videoCodec?.toUpperCase()} {clip.meta.width ? `· ${clip.meta.width}×${clip.meta.height}` : ''} {clip.meta.fps ? `· ${clip.meta.fps} qps` : ''}</span>}
+        {clip.meta?.ok && <span className="small muted num">{clip.meta.videoCodec?.toUpperCase()} {clip.meta.width ? `· ${clip.meta.width}×${clip.meta.height}` : ''} {clip.meta.fps ? `· ${t('{n} qps', { n: clip.meta.fps })}` : ''}</span>}
       </div>
-      {clip.signals.map((s) => <Notice key={s} tone="warn" title="Confira a gravação">{s}</Notice>)}
-      {destinationMismatch(clip, p.destination) && <Notice tone="warn" title="Confira o destino">{destinationMismatch(clip, p.destination)}</Notice>}
-      {clip.metaStatus === 'reading' && <Notice tone="info" title="Lendo metadados do vídeo…" />}
+      {clip.signals.map((s) => <Notice key={s} tone="warn" title={t('Confira a gravação')}>{tx(s)}</Notice>)}
+      {destinationMismatch(clip, p.destination) && <Notice tone="warn" title={t('Confira o destino')}>{destinationMismatch(clip, p.destination)}</Notice>}
+      {clip.metaStatus === 'reading' && <Notice tone="info" title={t('Lendo metadados do vídeo…')} />}
 
       {clip.confirmed && !editing && clip.durationS ? (
         <div className="stack-sm">
           <Notice tone="info" title={originLabel(clip.confirmed)}>
-            <span className="num">{fmtInstant(clip.confirmed.startMs, clip.confirmed.timeZone, true)} · {COMMON_ZONES.find((z) => z.id === clip.confirmed!.timeZone)?.label ?? clip.confirmed.timeZone} ({fmtOffset(tzOffsetMinutes(clip.confirmed.timeZone, clip.confirmed.startMs))})</span>
+            <span className="num">{fmtInstant(clip.confirmed.startMs, clip.confirmed.timeZone, true)} · {zoneName(clip.confirmed.timeZone)} ({fmtOffset(tzOffsetMinutes(clip.confirmed.timeZone, clip.confirmed.startMs))})</span>
           </Notice>
           <table className="kv num"><tbody>
-            <tr><td>Fim calculado</td><td>{fmtInstant(clip.confirmed.startMs + clip.durationS * 1000, clip.confirmed.timeZone, true)}</td></tr>
-            <tr><td>Duração</td><td>{fmtDur(clip.durationS)} ({clip.durationSource})</td></tr>
-            {clip.extractedRaw && <tr><td>Valor lido</td><td>{clip.extractedRaw}</td></tr>}
+            <tr><td>{t('Fim calculado')}</td><td>{fmtInstant(clip.confirmed.startMs + clip.durationS * 1000, clip.confirmed.timeZone, true)}</td></tr>
+            <tr><td>{t('Duração')}</td><td>{fmtDur(clip.durationS)}{clip.durationSource ? ` (${t(DURATION_SOURCE[clip.durationSource])})` : ''}</td></tr>
+            {clip.extractedRaw && <tr><td>{t('Valor lido')}</td><td>{tx(clip.extractedRaw)}</td></tr>}
           </tbody></table>
-          {cov?.status === 'none' && <Notice tone="error" title="Este clipe está fora da atividade.">Este vídeo está fora do período registrado. Revise o horário ou selecione outra atividade.</Notice>}
-          {cov?.status === 'partial' && <Notice tone="warn" title="Cobertura parcial">Há dados de {fmtDur(cov.coveredFromS)} a {fmtDur(cov.coveredToS)} deste vídeo. Confira na sincronização.</Notice>}
-          <div className="row"><button className="btn small" onClick={() => updateClip(clip.id, (c) => ({ ...c, editing: true }))}>Alterar data ou horário</button></div>
+          {cov?.status === 'none' && <Notice tone="error" title={t('Este clipe está fora da atividade.')}>{t('Este vídeo está fora do período registrado. Revise o horário ou selecione outra atividade.')}</Notice>}
+          {cov?.status === 'partial' && <Notice tone="warn" title={t('Cobertura parcial')}>{t('Há dados de {from} a {to} deste vídeo. Confira na sincronização.', { from: fmtDur(cov.coveredFromS), to: fmtDur(cov.coveredToS) })}</Notice>}
+          <div className="row"><button className="btn small" onClick={() => updateClip(clip.id, (c) => ({ ...c, editing: true }))}>{t('Alterar data ou horário')}</button></div>
         </div>
       ) : (
         <div className="stack">
           {!editing && pend && (
-            <Notice tone="warn" title={pend.review ? 'Confira o início deste vídeo.' : pend.needs.includes('date') ? 'Não conseguimos identificar quando este vídeo começou.' : 'Falta pouco para usar o horário lido.'}>
-              {pend.reason}
+            <Notice tone="warn" title={pend.review ? t('Confira o início deste vídeo.') : pend.needs.includes('date') ? t('Não conseguimos identificar quando este vídeo começou.') : t('Falta pouco para usar o horário lido.')}>
+              {tx(pend.reason)}
             </Notice>
           )}
-          {editing && <Notice tone="info" title="Alterando data ou horário">O valor lido do arquivo fica guardado. A geração deste clipe fica suspensa até você aplicar ou cancelar.</Notice>}
-          {clip.ext === 'insv' && needsInput && <p className="small muted">INSV sem leitura automática: informe o início e a duração exibidos no editor Insta360; você pode gerar o FIT sem reproduzir este arquivo aqui.</p>}
+          {editing && <Notice tone="info" title={t('Alterando data ou horário')}>{t('O valor lido do arquivo fica guardado. A geração deste clipe fica suspensa até você aplicar ou cancelar.')}</Notice>}
+          {clip.ext === 'insv' && needsInput && <p className="small muted">{t('INSV sem leitura automática: informe o início e a duração exibidos no editor Insta360; você pode gerar o FIT sem reproduzir este arquivo aqui.')}</p>}
           {fromGallery && (
-            <Notice tone="warn" title="Este vídeo veio da galeria, sem o nome original.">
-              A galeria do celular troca o nome do vídeo por um número, e a data e a hora do nome se perdem. Copie o nome original no app da câmera e cole abaixo: a data e a hora, com segundos, são preenchidas sozinhas.
+            <Notice tone="warn" title={t('Este vídeo veio da galeria, sem o nome original.')}>
+              {t('A galeria do celular troca o nome do vídeo por um número, e a data e a hora do nome se perdem. Copie o nome original no app da câmera e cole abaixo: a data e a hora, com segundos, são preenchidas sozinhas.')}
             </Notice>
           )}
           {noCameraName && <OriginalNameField onWall={(w) => set({ date: fmtDateBR(w), time: fmtTimeHMS(w) })} />}
 
           <div className="grid-2" style={{ gap: 12 }}>
-            <FieldOrValue label="Dia da gravação (data)" note={mark('date')} show value="" onOpen={() => undefined}>
-              <input type="text" inputMode="numeric" value={d.date} onChange={(e) => set({ date: maskDate(e.target.value) })} placeholder="DD/MM/AAAA" aria-label="Dia da gravação, DD/MM/AAAA" />
+            <FieldOrValue label={t('Dia da gravação (data)')} note={mark('date')} show value="" onOpen={() => undefined}>
+              <input type="text" inputMode="numeric" value={d.date} onChange={(e) => set({ date: maskDate(e.target.value) })} placeholder={t('DD/MM/AAAA')} aria-label={t('Dia da gravação, DD/MM/AAAA')} />
             </FieldOrValue>
-            <FieldOrValue label="Horário de início da gravação" note={mark('time')} show value="" onOpen={() => undefined}>
-              <input type="text" inputMode="numeric" value={d.time} onChange={(e) => set({ time: maskTime(e.target.value) })} placeholder="HH:MM:SS (ex.: 11:41:26)" aria-label="Horário de início, HH:MM:SS" />
-              {secondsZero && <span className="xs seconds-hint">Segundos em 00? O app Insta360 mostra só hora e minuto. Os segundos estão no nome do arquivo (VID_AAAAMMDD_HHMMSS), e um erro de poucos segundos já faz o app não achar os dados.</span>}
+            <FieldOrValue label={t('Horário de início da gravação')} note={mark('time')} show value="" onOpen={() => undefined}>
+              <input type="text" inputMode="numeric" value={d.time} onChange={(e) => set({ time: maskTime(e.target.value) })} placeholder={t('HH:MM:SS (ex.: 11:41:26)')} aria-label={t('Horário de início, HH:MM:SS')} />
+              {secondsZero && <span className="xs seconds-hint">{t('Segundos em 00? O app Insta360 mostra só hora e minuto. Os segundos estão no nome do arquivo (VID_AAAAMMDD_HHMMSS), e um erro de poucos segundos já faz o app não achar os dados.')}</span>}
             </FieldOrValue>
-            <FieldOrValue label="Fuso da gravação" note={mark('tz')} show value="" onOpen={() => undefined}>
+            <FieldOrValue label={t('Fuso da gravação')} note={mark('tz')} show value="" onOpen={() => undefined}>
               <ZoneSelect value={d.tz} onChange={(v) => set({ tz: v })} at={at} />
             </FieldOrValue>
-            <FieldOrValue label="Duração do vídeo" note={!clip.durationS ? 'necessário' : ''} show={showField('duration')} value={clip.durationS ? fmtDur(clip.durationS) : ''} onOpen={() => setOpen((o) => ({ ...o, duration: true }))}>
-              <input type="text" inputMode="decimal" value={d.dur} onChange={(e) => set({ dur: e.target.value })} placeholder="mm:ss ou segundos" />
+            <FieldOrValue label={t('Duração do vídeo')} note={!clip.durationS ? tk('necessário') : ''} show={showField('duration')} value={clip.durationS ? fmtDur(clip.durationS) : ''} onOpen={() => setOpen((o) => ({ ...o, duration: true }))}>
+              <input type="text" inputMode="decimal" value={d.dur} onChange={(e) => set({ dur: e.target.value })} placeholder={t('mm:ss ou segundos')} />
             </FieldOrValue>
           </div>
           {!d.tz && act && act.localOffsetMin !== undefined && showField('tz') && (
-            <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => set({ tz: zoneForOffset(act.localOffsetMin!, act.sessionStart) })}>Usar o fuso registrado na atividade ({fmtOffset(act.localOffsetMin)})</button>
+            <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => set({ tz: zoneForOffset(act.localOffsetMin!, act.sessionStart) })}>{t('Usar o fuso registrado na atividade ({off})', { off: fmtOffset(act.localOffsetMin) })}</button>
           )}
-          {endPreview && <span className="small num">Fim calculado: {fmtInstant(endPreview.end, d.tz, true)} · início em {endPreview.utc}</span>}
+          {endPreview && <span className="small num">{t('Fim calculado: {end}', { end: fmtInstant(endPreview.end, d.tz, true) })} · {t('início em {utc}', { utc: endPreview.utc })}</span>}
           <TimeHelp defaultOpen={!editing && !!pend && (pend.review || pend.needs.includes('date'))} brand={helpBrand} />
-          {err && <Notice tone="error" title={err} />}
+          {err && <Notice tone="error" title={tx(err)} />}
           <div className="row">
-            <button className="btn" onClick={apply}>Aplicar horário</button>
-            {editing && <button className="btn ghost" onClick={() => { setDraft(clip.id, null); updateClip(clip.id, (c) => ({ ...c, editing: false })); }}>Cancelar</button>}
+            <button className="btn" onClick={apply}>{t('Aplicar horário')}</button>
+            {editing && <button className="btn ghost" onClick={() => { setDraft(clip.id, null); updateClip(clip.id, (c) => ({ ...c, editing: false })); }}>{t('Cancelar')}</button>}
           </div>
         </div>
       )}
@@ -286,12 +292,12 @@ function OriginalNameField({ onWall }: { onWall: (w: { y: number; mo: number; d:
   const parsed = v.trim() ? wallFromOriginalName(v) : undefined;
   return (
     <label className="field" id="original-name">
-      <span>Nome original do arquivo <span className="muted" style={{ fontWeight: 400 }}>· opcional, preenche data e hora com segundos</span></span>
-      <input type="text" value={v} spellCheck={false} autoComplete="off" placeholder="Ex.: VID_20261128_123047_00_003.insv"
+      <span>{t('Nome original do arquivo')} <span className="muted" style={{ fontWeight: 400 }}>{t('· opcional, preenche data e hora com segundos')}</span></span>
+      <input type="text" value={v} spellCheck={false} autoComplete="off" placeholder={t('Ex.: {name}', { name: 'VID_20261128_123047_00_003.insv' })}
         onChange={(e) => { setV(e.target.value); const r = wallFromOriginalName(e.target.value); if (r) onWall(r.wall); }} />
-      {!v.trim() && <span className="xs muted">No app Insta360: abra o vídeo no álbum, toque na engrenagem e em Informações do arquivo. No DJI Mimo: informações do vídeo.</span>}
-      {parsed && <span className="xs" style={{ color: 'var(--success)', fontWeight: 600 }}>Lido do nome: {fmtDateBR(parsed.wall)}, {fmtTimeHMS(parsed.wall)}. Confira o fuso abaixo.</span>}
-      {v.trim() && !parsed && <span className="xs" style={{ color: 'var(--warn)', fontWeight: 600 }}>Não reconheci este nome. Ele começa com VID_ (Insta360) ou DJI_ (DJI), seguido da data e da hora.</span>}
+      {!v.trim() && <span className="xs muted">{t('No app Insta360: abra o vídeo no álbum, toque na engrenagem e em Informações do arquivo. No DJI Mimo: informações do vídeo.')}</span>}
+      {parsed && <span className="xs" style={{ color: 'var(--success)', fontWeight: 600 }}>{t('Lido do nome: {date}, {time}. Confira o fuso abaixo.', { date: fmtDateBR(parsed.wall), time: fmtTimeHMS(parsed.wall) })}</span>}
+      {v.trim() && !parsed && <span className="xs" style={{ color: 'var(--warn)', fontWeight: 600 }}>{t('Não reconheci este nome. Ele começa com VID_ (Insta360) ou DJI_ (DJI), seguido da data e da hora.')}</span>}
     </label>
   );
 }
@@ -301,7 +307,7 @@ function FieldOrValue({ label, show, note, value, onOpen, children }: { label: s
     const strong = note === 'necessário' || note.startsWith('confira');
     return (
       <label className="field">
-        <span>{label}{note && <span style={{ color: strong ? 'var(--warn)' : 'var(--text-2)', fontWeight: strong ? 600 : 400 }}> · {note}</span>}</span>
+        <span>{label}{note && <span style={{ color: strong ? 'var(--warn)' : 'var(--text-2)', fontWeight: strong ? 600 : 400 }}> · {t(note)}</span>}</span>
         {children}
       </label>
     );
@@ -311,8 +317,8 @@ function FieldOrValue({ label, show, note, value, onOpen, children }: { label: s
       <span>{label}</span>
       <div className="row" style={{ minHeight: 44 }}>
         <span className="num" style={{ fontWeight: 600 }}>{value}</span>
-        <Pill tone="neutral">lido</Pill>
-        <button type="button" className="btn small" onClick={onOpen}>Alterar</button>
+        <Pill tone="neutral">{t('lido')}</Pill>
+        <button type="button" className="btn small" onClick={onOpen}>{t('Alterar')}</button>
       </div>
     </div>
   );

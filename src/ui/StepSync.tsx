@@ -6,8 +6,16 @@ import { fmtDelta, fmtDur, fmtSpan, fmtInstant, parseDur, instantToWallClock, wa
 import type { Activity } from '../core/types';
 import { Axis, NeedsPanel, Notice, Pill, StatusPill } from './common';
 import { isTimed, type Clip } from './model';
+import { fmtDec, t, tk, tx } from '../i18n';
+import { Rich } from '../i18n/Rich';
 
 const pct = (v: number) => `${Math.max(0, Math.min(100, v * 100))}%`;
+
+/** Rótulos curtos dos indicadores, para as etiquetas do clipe. */
+const SHORT_LABEL: Record<string, string> = {
+  position: 'GPS', speed: tk('Velocidade'), distance: tk('Distância'), altitude: tk('Altitude'), heartRate: tk('FC'),
+  cadence: tk('Cadência'), power: tk('Potência'), temperature: tk('Temperatura'),
+};
 
 function ticksFor(start: number, end: number, fmt: (t: number) => string, n = 5) {
   return Array.from({ length: n }, (_, i) => ({ pos: i / (n - 1), label: fmt(start + ((end - start) * i) / (n - 1)) }));
@@ -36,8 +44,8 @@ export function StepSync(props: StepCtx) {
   for (let i = 1; i < timed.length; i++) {
     const prevEnd = timed[i - 1].confirmed!.startMs + timed[i - 1].durationS! * 1000;
     const gap = (timed[i].confirmed!.startMs - prevEnd) / 1000;
-    if (gap < -0.5) relations.push(`${timed[i - 1].name} e ${timed[i].name} se sobrepõem em ${fmtDur(-gap)}.`);
-    else if (gap > 0.5) relations.push(`Intervalo de ${fmtDur(gap)} entre ${timed[i - 1].name} e ${timed[i].name}.`);
+    if (gap < -0.5) relations.push(t('{a} e {b} se sobrepõem em {d}.', { a: timed[i - 1].name, b: timed[i].name, d: fmtDur(-gap) }));
+    else if (gap > 0.5) relations.push(t('Intervalo de {d} entre {a} e {b}.', { a: timed[i - 1].name, b: timed[i].name, d: fmtDur(gap) }));
   }
 
   const applyGlobal = (v: number) => update((x) => ({ ...x, globalDelta: v }));
@@ -46,38 +54,38 @@ export function StepSync(props: StepCtx) {
     <>
       <div className="page-head">
         <div>
-          <h1>Coloque os dados no tempo certo.</h1>
-          <p className="lead">Confira a atividade e cada clipe antes de gerar o arquivo FIT.</p>
+          <h1>{t('Coloque os dados no tempo certo.')}</h1>
+          <p className="lead">{t('Confira a atividade e cada clipe antes de gerar o arquivo FIT.')}</p>
         </div>
-        <Pill tone="neutral">Destino: {dest.label}</Pill>
+        <Pill tone="neutral">{t('Destino: {dest}', { dest: dest.label })}</Pill>
       </div>
 
       <section className="card stack" aria-labelledby="tl-h">
         <div className="row between">
-          <h3 id="tl-h">Uma linha do tempo.</h3>
+          <h3 id="tl-h">{t('Uma linha do tempo.')}</h3>
           <span className="small muted num">{fmtInstant(lo, p.timeZone)} – {fmtInstant(hi, p.timeZone)} · {p.timeZone}</span>
         </div>
         <div className="tl">
           <span />
           <Axis ticks={ticksFor(lo, hi, (t) => fmtInstant(t, p.timeZone))} />
-          <span className="lbl activity">Atividade</span>
-          <div className="track" aria-label="Período da atividade">
-            <div className="seg activity" style={{ left: pct(x(aStart)), width: pct(x(aEnd) - x(aStart)) }}>Dados disponíveis</div>
-            {act.gaps.map((g, i) => <div key={i} className="seg nodata" style={{ left: pct(x(g.start + d)), width: pct((g.end - g.start) / span) }} title="Intervalo sem amostras" />)}
-            {act.pauses.map((g, i) => <div key={'p' + i} className="seg pause" style={{ left: pct(x(g.start + d)), width: pct((g.end - g.start) / span) }} title="Pausa" />)}
+          <span className="lbl activity">{t('Atividade')}</span>
+          <div className="track" aria-label={t('Período da atividade')}>
+            <div className="seg activity" style={{ left: pct(x(aStart)), width: pct(x(aEnd) - x(aStart)) }}>{t('Dados disponíveis')}</div>
+            {act.gaps.map((g, i) => <div key={i} className="seg nodata" style={{ left: pct(x(g.start + d)), width: pct((g.end - g.start) / span) }} title={t('Intervalo sem amostras')} />)}
+            {act.pauses.map((g, i) => <div key={'p' + i} className="seg pause" style={{ left: pct(x(g.start + d)), width: pct((g.end - g.start) / span) }} title={t('Pausa')} />)}
           </div>
-          <span className="lbl video">Clipes</span>
+          <span className="lbl video">{t('Clipes')}</span>
           <div className="track">
             {timed.map((c) => (
               <button key={c.id} className={`seg video ${c.id === sel?.id ? 'sel' : ''}`} style={{ left: pct(x(c.confirmed!.startMs)), width: pct((c.durationS! * 1000) / span), border: 0, cursor: 'pointer' }}
-                onClick={() => setSelId(c.id)} title={c.name} aria-label={`Selecionar ${c.name}`}>{c.name.replace(/\.[^.]+$/, '')}</button>
+                onClick={() => setSelId(c.id)} title={c.name} aria-label={t('Selecionar {name}', { name: c.name })}>{c.name.replace(/\.[^.]+$/, '')}</button>
             ))}
           </div>
         </div>
         <div className="legend">
-          <span><i style={{ background: 'var(--activity)' }} />Atividade</span>
-          <span><i style={{ background: 'var(--video)' }} />Clipe</span>
-          <span><i style={{ background: 'repeating-linear-gradient(135deg, var(--hatch) 0 3px, transparent 3px 6px)' }} />Sem dados</span>
+          <span><i style={{ background: 'var(--activity)' }} />{t('Atividade')}</span>
+          <span><i style={{ background: 'var(--video)' }} />{t('Clipe')}</span>
+          <span><i style={{ background: 'repeating-linear-gradient(135deg, var(--hatch) 0 3px, transparent 3px 6px)' }} />{t('Sem dados')}</span>
         </div>
         {relations.map((r) => <p key={r} className="small muted">{r}</p>)}
       </section>
@@ -85,17 +93,17 @@ export function StepSync(props: StepCtx) {
       <div className="grid-side">
         <div className="stack">
           <div className="card stack-sm">
-            <h3>Ajuste entre relógios</h3>
-            <p className="small muted">Δ = horário da câmera − horário da atividade, no mesmo acontecimento. Positivo: câmera adiantada.</p>
-            <label className="field">Ajuste global (segundos)
+            <h3>{t('Ajuste entre relógios')}</h3>
+            <p className="small muted">{t('Δ = horário da câmera − horário da atividade, no mesmo acontecimento. Positivo: câmera adiantada.')}</p>
+            <label className="field">{t('Ajuste global (segundos)')}
               <div className="row" style={{ flexWrap: 'nowrap' }}>
-                <button className="btn small" onClick={() => applyGlobal(p.globalDelta - 1)} aria-label="Diminuir 1 segundo">−1</button>
+                <button className="btn small" onClick={() => applyGlobal(p.globalDelta - 1)} aria-label={t('Diminuir 1 segundo')}>−1</button>
                 <input type="number" step={1} className="num" value={deltaText} onChange={(e) => { setDeltaText(e.target.value); const v = parseInt(e.target.value, 10); if (Number.isFinite(v)) applyGlobal(v); }} />
-                <button className="btn small" onClick={() => applyGlobal(p.globalDelta + 1)} aria-label="Aumentar 1 segundo">+1</button>
+                <button className="btn small" onClick={() => applyGlobal(p.globalDelta + 1)} aria-label={t('Aumentar 1 segundo')}>+1</button>
               </div>
             </label>
-            {p.globalDelta !== 0 && <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => applyGlobal(0)}>Restaurar para 0 s</button>}
-            <p className="xs muted">O ajuste é aplicado uma única vez, ao gerar, sempre a partir do FIT original.</p>
+            {p.globalDelta !== 0 && <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => applyGlobal(0)}>{t('Restaurar para 0 s')}</button>}
+            <p className="xs muted">{t('O ajuste é aplicado uma única vez, ao gerar, sempre a partir do FIT original.')}</p>
           </div>
           <div className="clip-list">
             {timed.map((c) => {
@@ -103,8 +111,8 @@ export function StepSync(props: StepCtx) {
               return (
                 <button key={c.id} className="clip-item" aria-pressed={c.id === sel?.id} onClick={() => setSelId(c.id)}>
                   <span className="row between"><span className="n">{c.name}</span><StatusPill status={statuses.get(c.id)!} /></span>
-                  <span className="small muted num">{fmtInstant(c.confirmed!.startMs, c.confirmed!.timeZone)} · {fmtDur(c.durationS!)} · ajuste {fmtDelta(effectiveDelta(p, c))}{c.deltaOverride !== null ? ' (exceção)' : ''}</span>
-                  {cov?.status === 'partial' && <span className="xs">Dados de {fmtDur(cov.coveredFromS)} a {fmtDur(cov.coveredToS)}</span>}
+                  <span className="small muted num">{fmtInstant(c.confirmed!.startMs, c.confirmed!.timeZone)} · {fmtDur(c.durationS!)} · {t('ajuste {d}', { d: fmtDelta(effectiveDelta(p, c)) })}{c.deltaOverride !== null ? t(' (exceção)') : ''}</span>
+                  {cov?.status === 'partial' && <span className="xs">{t('Dados de {from} a {to}', { from: fmtDur(cov.coveredFromS), to: fmtDur(cov.coveredToS) })}</span>}
                 </button>
               );
             })}
@@ -113,11 +121,11 @@ export function StepSync(props: StepCtx) {
         {sel && <ClipSync key={sel.id} {...props} clip={sel} cov={coverages.get(sel.id) ?? null} />}
       </div>
 
-      <NeedsPanel needs={props.nextNeeds} attempted={props.attempted} target="Resultado" onAction={props.runAction} />
+      <NeedsPanel needs={props.nextNeeds} attempted={props.attempted} target={t('Resultado')} onAction={props.runAction} />
       <div className="footer-bar" style={{ margin: '0 -24px -24px' }}>
-        <button className="btn ghost" onClick={() => props.setStep(1)}>Voltar</button>
-        <span className="small muted">O FIT será preparado para {dest.label}. Depois, importe-o junto ao vídeo no destino.</span>
-        <button className="btn primary" onClick={() => props.go(3)}>Revisar e gerar</button>
+        <button className="btn ghost" onClick={() => props.setStep(1)}>{t('Voltar')}</button>
+        <span className="small muted">{t('O FIT será preparado para {dest}. Depois, importe-o junto ao vídeo no destino.', { dest: dest.label })}</span>
+        <button className="btn primary" onClick={() => props.go(3)}>{t('Revisar e gerar')}</button>
       </div>
     </>
   );
@@ -149,19 +157,19 @@ function Spark({ act, clip, delta, cov, cursorS }: { act: Activity; clip: Clip; 
       <div className="tl">
         <span />
         <Axis ticks={ticksFor(0, D, (s) => fmtDur(s))} />
-        <span className="lbl activity">Atividade</span>
-        <div className="track" aria-label="Cobertura de dados no clipe">
-          {cov.status !== 'none' && <div className="seg activity" style={{ left: pct(cov.coveredFromS / D), width: pct((cov.coveredToS - cov.coveredFromS) / D), paddingLeft: cov.leadMissingS > 0 ? 16 : undefined }}>Dados disponíveis</div>}
-          {cov.leadMissingS > 0 && <div className="seg nodata" style={{ left: 0, width: pct(cov.leadMissingS / D) }}>Sem dados</div>}
-          {cov.trailMissingS > 0 && <div className="seg nodata" style={{ right: 0, width: pct(cov.trailMissingS / D) }}>Sem dados</div>}
-          {cov.gapsInside.map((g, i) => <div key={i} className="seg nodata" style={{ left: pct(g.fromS / D), width: pct((g.toS - g.fromS) / D) }} title="Intervalo sem amostras" />)}
-          {cov.pausesInside.map((g, i) => <div key={'p' + i} className="seg pause" style={{ left: pct(g.fromS / D), width: pct((g.toS - g.fromS) / D) }} title="Pausa" />)}
+        <span className="lbl activity">{t('Atividade')}</span>
+        <div className="track" aria-label={t('Cobertura de dados no clipe')}>
+          {cov.status !== 'none' && <div className="seg activity" style={{ left: pct(cov.coveredFromS / D), width: pct((cov.coveredToS - cov.coveredFromS) / D), paddingLeft: cov.leadMissingS > 0 ? 16 : undefined }}>{t('Dados disponíveis')}</div>}
+          {cov.leadMissingS > 0 && <div className="seg nodata" style={{ left: 0, width: pct(cov.leadMissingS / D) }}>{t('Sem dados')}</div>}
+          {cov.trailMissingS > 0 && <div className="seg nodata" style={{ right: 0, width: pct(cov.trailMissingS / D) }}>{t('Sem dados')}</div>}
+          {cov.gapsInside.map((g, i) => <div key={i} className="seg nodata" style={{ left: pct(g.fromS / D), width: pct((g.toS - g.fromS) / D) }} title={t('Intervalo sem amostras')} />)}
+          {cov.pausesInside.map((g, i) => <div key={'p' + i} className="seg pause" style={{ left: pct(g.fromS / D), width: pct((g.toS - g.fromS) / D) }} title={t('Pausa')} />)}
           {cursorS !== null && <div className="cursor" style={{ left: pct(cursorS / D) }} />}
         </div>
-        <span className="lbl video">Clipe</span>
+        <span className="lbl video">{t('Clipe')}</span>
         <div className="track thin"><div className="seg video" style={{ left: 0, width: '100%' }}>{clip.name.replace(/\.[^.]+$/, '')}</div>
           {cursorS !== null && <div className="cursor" style={{ left: pct(cursorS / D) }} />}</div>
-        {metric && <span className="lbl small muted" style={{ fontWeight: 500 }}>{metric === 'speed' ? 'Velocidade' : 'FC'}</span>}
+        {metric && <span className="lbl small muted" style={{ fontWeight: 500 }}>{metric === 'speed' ? t('Velocidade') : t('FC')}</span>}
         {metric && (
           <div style={{ position: 'relative' }}>
             <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
@@ -208,74 +216,74 @@ function ClipSync({ p, update, updateClip, setStep, clip, cov }: StepCtx & { cli
     <div className="card stack">
       <div className="row between">
         <div>
-          <span className="kind video">Clipe de vídeo</span>
+          <span className="kind video">{t('Clipe de vídeo')}</span>
           <h3 style={{ overflowWrap: 'anywhere' }}>{clip.name}</h3>
         </div>
         <div className="stack-sm" style={{ justifyItems: 'end' }}>
-          <span className="small muted num">Início {fmtInstant(C, tz, true)} · janela na atividade {fmtInstant(w.start, tz)} – {fmtInstant(w.end, tz)}</span>
-          <button className="btn small" onClick={() => { update((x) => ({ ...x, focusClipId: clip.id, clips: x.clips.map((c) => (c.id === clip.id ? { ...c, editing: true } : c)) })); setStep(1); }}>Alterar data ou horário</button>
+          <span className="small muted num">{t('Início {start} · janela na atividade {from} – {to}', { start: fmtInstant(C, tz, true), from: fmtInstant(w.start, tz), to: fmtInstant(w.end, tz) })}</span>
+          <button className="btn small" onClick={() => { update((x) => ({ ...x, focusClipId: clip.id, clips: x.clips.map((c) => (c.id === clip.id ? { ...c, editing: true } : c)) })); setStep(1); }}>{t('Alterar data ou horário')}</button>
         </div>
       </div>
 
       <Spark act={act} clip={clip} delta={delta} cov={cov} cursorS={pos} />
 
-      {cov.status === 'full' && <Notice tone="info" title="Pronto para gerar">Há dados em todo o período deste clipe.{cov.pausesInside.length ? ` Inclui ${cov.pausesInside.length} pausa(s), mantida(s) na posição real.` : ''}</Notice>}
-      {cov.status === 'none' && <Notice tone="error" title="Este clipe está fora da atividade.">Este vídeo está fora do período registrado. Revise o horário ou selecione outra atividade.</Notice>}
+      {cov.status === 'full' && <Notice tone="info" title={t('Pronto para gerar')}>{t('Há dados em todo o período deste clipe.')}{cov.pausesInside.length ? t(' Inclui {n} pausa(s), mantida(s) na posição real.', { n: cov.pausesInside.length }) : ''}</Notice>}
+      {cov.status === 'none' && <Notice tone="error" title={t('Este clipe está fora da atividade.')}>{t('Este vídeo está fora do período registrado. Revise o horário ou selecione outra atividade.')}</Notice>}
       {cov.status === 'partial' && (
-        <Notice tone="warn" title={cov.leadMissingS > 0 ? `Os primeiros ${fmtSpan(cov.leadMissingS)} estão sem dados.` : `Os últimos ${fmtSpan(cov.trailMissingS)} estão sem dados.`}>
-          {cov.leadMissingS > 0 ? `As medições começam aos ${fmtDur(cov.leadMissingS)} deste vídeo. Antes disso, não há medições disponíveis. ` : ''}
-          {cov.trailMissingS > 0 ? `As medições terminam aos ${fmtDur(cov.coveredToS)}. ` : ''}
-          Confira os horários. Esse intervalo não comprova erro no relógio, e nenhum valor será inventado para preenchê-lo.
+        <Notice tone="warn" title={cov.leadMissingS > 0 ? t('Os primeiros {span} estão sem dados.', { span: fmtSpan(cov.leadMissingS) }) : t('Os últimos {span} estão sem dados.', { span: fmtSpan(cov.trailMissingS) })}>
+          {cov.leadMissingS > 0 ? t('As medições começam aos {t} deste vídeo. Antes disso, não há medições disponíveis.', { t: fmtDur(cov.leadMissingS) }) + ' ' : ''}
+          {cov.trailMissingS > 0 ? t('As medições terminam aos {t}.', { t: fmtDur(cov.coveredToS) }) + ' ' : ''}
+          {t('Confira os horários. Esse intervalo não comprova erro no relógio, e nenhum valor será inventado para preenchê-lo.')}
           <label className="check" style={{ marginTop: 8 }}>
             <input type="checkbox" checked={clip.allowPartial} onChange={(e) => updateClip(clip.id, (c) => ({ ...c, allowPartial: e.target.checked }))} />
-            <span>Gerar com os dados disponíveis (arquivo <em>_parcial</em>, para teste). O comportamento do destino com trechos sem dados ainda não foi homologado.</span>
+            <span><Rich text={t('Gerar com os dados disponíveis (arquivo **{suffix}**, para teste). O comportamento do destino com trechos sem dados ainda não foi homologado.', { suffix: t('_parcial') })} /></span>
           </label>
         </Notice>
       )}
-      {cov.gapsInside.length > 0 && <Notice tone="warn" title="Intervalos sem amostras neste clipe">{cov.gapsInside.map((g) => `${fmtDur(g.fromS)}–${fmtDur(g.toS)}`).join(', ')}. Eles ficam sem dados, sem preenchimento.</Notice>}
+      {cov.gapsInside.length > 0 && <Notice tone="warn" title={t('Intervalos sem amostras neste clipe')}>{t('{list}. Eles ficam sem dados, sem preenchimento.', { list: cov.gapsInside.map((g) => `${fmtDur(g.fromS)}–${fmtDur(g.toS)}`).join(', ') })}</Notice>}
       {cov.indicators.length > 0 && (
         <div className="row" style={{ gap: 6 }}>
-          {cov.indicators.map((i) => <Pill key={i.key} tone="neutral">{({ position: 'GPS', speed: 'Velocidade', distance: 'Distância', altitude: 'Altitude', heartRate: 'FC', cadence: 'Cadência', power: 'Potência', temperature: 'Temperatura' })[i.key]} {fmtDur(Math.max(0, i.firstOffsetS))}–{fmtDur(Math.min(D, i.lastOffsetS))}</Pill>)}
+          {cov.indicators.map((i) => <Pill key={i.key} tone="neutral">{t(SHORT_LABEL[i.key] ?? i.key)} {fmtDur(Math.max(0, i.firstOffsetS))}–{fmtDur(Math.min(D, i.lastOffsetS))}</Pill>)}
         </div>
       )}
 
       <details>
-        <summary>Conferir um acontecimento no vídeo</summary>
+        <summary>{t('Conferir um acontecimento no vídeo')}</summary>
         <div className="stack" style={{ marginTop: 12 }}>
-          {canTryVideo && !videoUrl && !videoErr && <button className="btn small" style={{ justifySelf: 'start' }} onClick={() => setVideoUrl(URL.createObjectURL(clip.file!))}>Abrir prévia do vídeo</button>}
+          {canTryVideo && !videoUrl && !videoErr && <button className="btn small" style={{ justifySelf: 'start' }} onClick={() => setVideoUrl(URL.createObjectURL(clip.file!))}>{t('Abrir prévia do vídeo')}</button>}
           {videoUrl && !videoErr && (
             <video ref={videoRef} className="preview" src={videoUrl} controls preload="metadata" playsInline muted
               onError={() => { setVideoErr(true); setVideoUrl(null); }}
-              onTimeUpdate={(e) => { const t = (e.target as HTMLVideoElement).currentTime; setPos(t); setPosText(fmtDur(t)); }} />
+              onTimeUpdate={(e) => { const ct = (e.target as HTMLVideoElement).currentTime; setPos(ct); setPosText(fmtDur(ct)); }} />
           )}
-          {(videoErr || clip.ext === 'insv' || !clip.file) && <p className="small muted">{videoErr || clip.ext === 'insv' ? 'Este navegador não reproduz o vídeo. Você pode continuar usando os horários.' : 'Clipe sem arquivo: use as posições mostradas no editor.'}</p>}
-          <label className="field">Posição no vídeo (mm:ss)
-            <input type="text" value={posText} onChange={(e) => { setPosText(e.target.value); const v = parseDur(e.target.value); setPos(v !== null && v >= 0 && v <= D ? v : null); }} placeholder="Ex.: 05:12" />
+          {(videoErr || clip.ext === 'insv' || !clip.file) && <p className="small muted">{videoErr || clip.ext === 'insv' ? t('Este navegador não reproduz o vídeo. Você pode continuar usando os horários.') : t('Clipe sem arquivo: use as posições mostradas no editor.')}</p>}
+          <label className="field">{t('Posição no vídeo (mm:ss)')}
+            <input type="text" value={posText} onChange={(e) => { setPosText(e.target.value); const v = parseDur(e.target.value); setPos(v !== null && v >= 0 && v <= D ? v : null); }} placeholder={t('Ex.: {name}', { name: '05:12' })} />
           </label>
           {pos !== null && (
             <table className="kv num"><tbody>
-              <tr><td>Horário na câmera</td><td>{fmtInstant(C + pos * 1000, tz)}</td></tr>
-              <tr><td>Horário na atividade</td><td>{fmtInstant(C + pos * 1000 - delta * 1000, tz)}</td></tr>
-              <tr><td>Medições neste ponto</td><td>{at ? [
-                at.speed !== undefined && `${(at.speed * 3.6).toFixed(1).replace('.', ',')} km/h`,
+              <tr><td>{t('Horário na câmera')}</td><td>{fmtInstant(C + pos * 1000, tz)}</td></tr>
+              <tr><td>{t('Horário na atividade')}</td><td>{fmtInstant(C + pos * 1000 - delta * 1000, tz)}</td></tr>
+              <tr><td>{t('Medições neste ponto')}</td><td>{at ? [
+                at.speed !== undefined && `${fmtDec(at.speed * 3.6, 1)} km/h`,
                 at.hr !== undefined && `${at.hr} bpm`,
-                at.dist !== undefined && `${((at.dist - (samplesInWindow(act.records, cov.window).find((s) => s.dist !== undefined)?.dist ?? 0)) / 1000).toFixed(2).replace('.', ',')} km no trecho`,
+                at.dist !== undefined && t('{km} km no trecho', { km: fmtDec((at.dist - (samplesInWindow(act.records, cov.window).find((s) => s.dist !== undefined)?.dist ?? 0)) / 1000, 2) }),
                 at.alt !== undefined && `${at.alt.toFixed(0)} m`,
-              ].filter(Boolean).join(' · ') || 'sem indicadores' : 'Sem dados'}</td></tr>
+              ].filter(Boolean).join(' · ') || t('sem indicadores') : t('Sem dados')}</td></tr>
             </tbody></table>
           )}
           <div className="card soft stack-sm">
-            <strong className="small">Calcular o ajuste por um acontecimento</strong>
-            <p className="xs muted">Ex.: uma parada ou largada visível no vídeo e no registro da atividade.</p>
+            <strong className="small">{t('Calcular o ajuste por um acontecimento')}</strong>
+            <p className="xs muted">{t('Ex.: uma parada ou largada visível no vídeo e no registro da atividade.')}</p>
             <div className="grid-2" style={{ gap: 12 }}>
-              <label className="field">Na câmera (hh:mm:ss)<input type="text" value={camT} onChange={(e) => setCamT(e.target.value)} placeholder={pos !== null ? fmtInstant(C + pos * 1000, tz) : '11:41:30'} /></label>
-              <label className="field">Na atividade (hh:mm:ss)<input type="text" value={actT} onChange={(e) => setActT(e.target.value)} placeholder="11:41:27" /></label>
+              <label className="field">{t('Na câmera (hh:mm:ss)')}<input type="text" value={camT} onChange={(e) => setCamT(e.target.value)} placeholder={pos !== null ? fmtInstant(C + pos * 1000, tz) : '11:41:30'} /></label>
+              <label className="field">{t('Na atividade (hh:mm:ss)')}<input type="text" value={actT} onChange={(e) => setActT(e.target.value)} placeholder="11:41:27" /></label>
             </div>
             {eventDelta !== null && (
               <div className="row">
                 <span className="num">Δ = {fmtDelta(eventDelta)}</span>
-                <button className="btn small" onClick={() => update((x) => ({ ...x, globalDelta: eventDelta }))}>Usar como ajuste global</button>
-                <button className="btn small" onClick={() => { updateClip(clip.id, (c) => ({ ...c, deltaOverride: eventDelta })); setOvText(String(eventDelta)); }}>Usar só neste clipe</button>
+                <button className="btn small" onClick={() => update((x) => ({ ...x, globalDelta: eventDelta }))}>{t('Usar como ajuste global')}</button>
+                <button className="btn small" onClick={() => { updateClip(clip.id, (c) => ({ ...c, deltaOverride: eventDelta })); setOvText(String(eventDelta)); }}>{t('Usar só neste clipe')}</button>
               </div>
             )}
           </div>
@@ -283,16 +291,16 @@ function ClipSync({ p, update, updateClip, setStep, clip, cov }: StepCtx & { cli
       </details>
 
       <details open={clip.deltaOverride !== null}>
-        <summary>Exceção de ajuste para este clipe</summary>
+        <summary>{t('Exceção de ajuste para este clipe')}</summary>
         <div className="row" style={{ marginTop: 12 }}>
-          <label className="field" style={{ flex: 1 }}>Ajuste só deste clipe (segundos)
-            <input type="number" step={1} className="num" value={ovText} placeholder={`Global: ${p.globalDelta}`}
+          <label className="field" style={{ flex: 1 }}>{t('Ajuste só deste clipe (segundos)')}
+            <input type="number" step={1} className="num" value={ovText} placeholder={t('Global: {n}', { n: p.globalDelta })}
               onChange={(e) => { setOvText(e.target.value); const v = parseInt(e.target.value, 10); updateClip(clip.id, (c) => ({ ...c, deltaOverride: Number.isFinite(v) ? v : null })); }} />
           </label>
-          {clip.deltaOverride !== null && <button className="btn small ghost" style={{ alignSelf: 'end' }} onClick={() => { setOvText(''); updateClip(clip.id, (c) => ({ ...c, deltaOverride: null })); }}>Usar o ajuste global</button>}
+          {clip.deltaOverride !== null && <button className="btn small ghost" style={{ alignSelf: 'end' }} onClick={() => { setOvText(''); updateClip(clip.id, (c) => ({ ...c, deltaOverride: null })); }}>{t('Usar o ajuste global')}</button>}
         </div>
       </details>
-      {clip.signals.map((s) => <Notice key={s} tone="warn" title="Confira a gravação">{s}</Notice>)}
+      {clip.signals.map((s) => <Notice key={s} tone="warn" title={t('Confira a gravação')}>{tx(s)}</Notice>)}
     </div>
   );
 }

@@ -4,9 +4,10 @@ import { fmtDateBR, fmtTimeHMS, parseDateBR, parseTimeHMS, type StartResolution,
 import { browserTimeZone, fmtSpan, instantToWallClock, parseDur, wallClockToInstant } from '../core/time';
 import type { Activity, DestinationId, FitAnalysisError } from '../core/types';
 import { clipStatus, isTimed, type Clip, type ClipStatus, type FieldOrigin } from './model';
+import { t, tk } from '../i18n';
 
 export const MAX_CLIPS = 10;
-export const STEPS = ['Arquivos', 'Diagnóstico', 'Sincronização', 'Resultado'] as const;
+export const STEPS = [tk('Arquivos'), tk('Diagnóstico'), tk('Sincronização'), tk('Resultado')] as const;
 
 export interface Project {
   destination: DestinationId | null;
@@ -111,10 +112,10 @@ export type DraftResult = { ok: true; clip: Clip } | { ok: false; field: DraftFi
 /** Valida o formulário e devolve o clipe com o início aplicado (C), sem tocar no ajuste (Δ). */
 export function applyDraft(c: Clip, d: TimeDraft): DraftResult {
   const date = parseDateBR(d.date), time = parseTimeHMS(d.time), dur = parseDur(d.dur);
-  if (!date) return { ok: false, field: 'date', error: 'Informe uma data válida no formato DD/MM/AAAA.' };
-  if (!time) return { ok: false, field: 'time', error: 'Informe o horário com segundos, no formato HH:MM:SS (24 h). Ex.: 11:41:26.' };
-  if (!d.tz) return { ok: false, field: 'tz', error: 'Escolha o fuso em que a câmera gravou.' };
-  if (dur === null || !(dur > 0)) return { ok: false, field: 'duration', error: 'Informe uma duração positiva, por exemplo 30:21.' };
+  if (!date) return { ok: false, field: 'date', error: t('Informe uma data válida no formato DD/MM/AAAA.') };
+  if (!time) return { ok: false, field: 'time', error: t('Informe o horário com segundos, no formato HH:MM:SS (24 h). Ex.: 11:41:26.') };
+  if (!d.tz) return { ok: false, field: 'tz', error: t('Escolha o fuso em que a câmera gravou.') };
+  if (dur === null || !(dur > 0)) return { ok: false, field: 'duration', error: t('Informe uma duração positiva, por exemplo 30:21.') };
   const base = editorBase(c);
   const same = (a?: object, b?: object) => JSON.stringify(a) === JSON.stringify(b);
   const prev = c.confirmed?.fields;
@@ -126,7 +127,7 @@ export function applyDraft(c: Clip, d: TimeDraft): DraftResult {
   const startMs = wallClockToInstant({ ...date, ...time }, d.tz);
   return { ok: true, clip: {
     ...c, editing: false, pending: null,
-    confirmed: { startMs, timeZone: d.tz, source: c.confirmed?.source ?? c.pending?.source ?? 'Manual', raw: c.extractedRaw ?? c.pending?.raw, fields },
+    confirmed: { startMs, timeZone: d.tz, source: c.confirmed?.source ?? c.pending?.source ?? t('Manual'), raw: c.extractedRaw ?? c.pending?.raw, fields },
     durationS: dur, durationSource: c.durationS && Math.abs(c.durationS - dur) < 0.001 ? c.durationSource : 'manual',
     result: undefined, resultKey: undefined,
   } };
@@ -168,37 +169,38 @@ export interface Need {
   action?: { label: string; run: NeedAction };
 }
 
-const FIELD_WORD: Record<DraftField, string> = { date: 'data', time: 'horário', tz: 'fuso', duration: 'duração' };
-const joinPt = (w: string[]) => (w.length <= 1 ? w.join('') : `${w.slice(0, -1).join(', ')} e ${w[w.length - 1]}`);
+const FIELD_WORD: Record<DraftField, string> = { date: tk('data'), time: tk('horário'), tz: tk('fuso'), duration: tk('duração') };
+/** Lista em palavras: "data, horário e fuso". */
+const joinWords = (w: string[]) => (w.length <= 1 ? w.join('') : `${w.slice(0, -1).join(', ')}${t(' e ')}${w[w.length - 1]}`);
 
 /** O que falta para o início do clipe, em palavras ("data, horário e fuso"). */
 export function missingWords(c: Clip): string {
   const n = (c.pending?.needs ?? []).filter((k, i, a) => a.indexOf(k) === i);
   if (!c.confirmed && !n.length) n.push('date', 'time', 'tz');
   if (!c.durationS && !n.includes('duration')) n.push('duration');
-  return joinPt(n.map((k) => FIELD_WORD[k]));
+  return joinWords(n.map((k) => t(FIELD_WORD[k])));
 }
 
 /** Situação curta de um clipe ainda sem início aplicado. */
 export function pendingText(c: Clip): string {
-  if (c.metaStatus === 'reading') return 'lendo os metadados…';
-  if (c.editing) return 'edição de horário em andamento';
-  if (!c.confirmed && c.pending?.review) return `confira a data e o horário no app da câmera${c.durationS ? '' : ' e informe a duração'}`;
-  return `falta ${missingWords(c)}`;
+  if (c.metaStatus === 'reading') return t('lendo os metadados…');
+  if (c.editing) return t('edição de horário em andamento');
+  if (!c.confirmed && c.pending?.review) return c.durationS ? t('confira a data e o horário no app da câmera') : t('confira a data e o horário no app da câmera e informe a duração');
+  return t('falta {what}', { what: missingWords(c) });
 }
 
 function activityNeed(p: Project, blocking: boolean, later: boolean): Need | null {
   if (p.activity) return null;
-  if (p.fitLoading) return { key: 'fit', blocking, text: 'Lendo a atividade FIT. Aguarde alguns segundos.' };
-  if (p.fitError) return { key: 'fit', blocking, text: 'A atividade FIT não pôde ser lida. Escolha outro arquivo.', action: { label: 'Escolher outro FIT', run: { kind: 'fit' } } };
-  return { key: 'fit', blocking, text: later ? 'Atividade FIT ainda não selecionada. Dá para selecionar agora ou no diagnóstico.' : 'Selecione a atividade FIT.',
-    action: { label: 'Selecionar FIT', run: { kind: 'fit' } } };
+  if (p.fitLoading) return { key: 'fit', blocking, text: t('Lendo a atividade FIT. Aguarde alguns segundos.') };
+  if (p.fitError) return { key: 'fit', blocking, text: t('A atividade FIT não pôde ser lida. Escolha outro arquivo.'), action: { label: t('Escolher outro FIT'), run: { kind: 'fit' } } };
+  return { key: 'fit', blocking, text: later ? t('Atividade FIT ainda não selecionada. Dá para selecionar agora ou no diagnóstico.') : t('Selecione a atividade FIT.'),
+    action: { label: t('Selecionar FIT'), run: { kind: 'fit' } } };
 }
 
 function destNeed(p: Project, blocking: boolean, later: boolean): Need | null {
   if (p.destination) return null;
-  return { key: 'dest', blocking, text: later ? 'Destino ainda não escolhido. Dá para escolher agora ou no diagnóstico.' : 'Escolha onde vai usar os dados (destino).',
-    action: { label: 'Escolher destino', run: { kind: 'dest' } } };
+  return { key: 'dest', blocking, text: later ? t('Destino ainda não escolhido. Dá para escolher agora ou no diagnóstico.') : t('Escolha onde vai usar os dados (destino).'),
+    action: { label: t('Escolher destino'), run: { kind: 'dest' } } };
 }
 
 const MAX_LISTED = 4;
@@ -209,11 +211,11 @@ function untimedNeeds(q: Project, drafts: Drafts, blocking: boolean, suffix: str
   for (const c of untimed.slice(0, MAX_LISTED)) {
     const d = liveDraft(c, drafts);
     const bad = d ? applyDraft(c, d) : null;
-    const what = bad && !bad.ok ? `o horário digitado ainda não vale (${bad.error.replace(/\.$/, '')}).` : `${pendingText(c)}.`;
+    const what = bad && !bad.ok ? t('o horário digitado ainda não vale ({error}).', { error: bad.error.replace(/\.$/, '') }) : `${pendingText(c)}.`;
     out.push({ key: `clip-${c.id}`, blocking, text: `${c.name}: ${what}${suffix}`,
-      action: c.metaStatus === 'reading' ? undefined : { label: 'Informar', run: { kind: 'clip', clipId: c.id } } });
+      action: c.metaStatus === 'reading' ? undefined : { label: t('Informar'), run: { kind: 'clip', clipId: c.id } } });
   }
-  if (untimed.length > MAX_LISTED) out.push({ key: 'clip-more', blocking, text: `E mais ${untimed.length - MAX_LISTED} clipe(s) sem horário.` });
+  if (untimed.length > MAX_LISTED) out.push({ key: 'clip-more', blocking, text: t('E mais {n} clipe(s) sem horário.', { n: untimed.length - MAX_LISTED }) });
   return out;
 }
 
@@ -225,7 +227,7 @@ export function needsFor(target: number, p: Project, drafts: Drafts = {}): Need[
   if (target <= 0) return [];
   if (target === 1) {
     const out: Need[] = [];
-    if (p.clips.length === 0) out.push({ key: 'videos', blocking: true, text: 'Adicione ao menos um vídeo.', action: { label: 'Adicionar vídeos', run: { kind: 'videos' } } });
+    if (p.clips.length === 0) out.push({ key: 'videos', blocking: true, text: t('Adicione ao menos um vídeo.'), action: { label: t('Adicionar vídeos'), run: { kind: 'videos' } } });
     const dn = destNeed(p, false, true); if (dn) out.push(dn);
     const an = activityNeed(p, false, true); if (an) out.push(an);
     return out;
@@ -235,16 +237,16 @@ export function needsFor(target: number, p: Project, drafts: Drafts = {}): Need[
   const out: Need[] = [];
   const dn = destNeed(q, true, false); if (dn) out.push(dn);
   const an = activityNeed(q, true, false); if (an) out.push(an);
-  if (q.clips.length === 0) out.push({ key: 'videos', blocking: true, text: 'Adicione ao menos um vídeo.', action: { label: 'Adicionar vídeos', run: { kind: 'videos' } } });
-  if (q.footageOk === null) out.push({ key: 'footage', blocking: true, text: 'Confirme que os vídeos são os originais da câmera.', action: { label: 'Sim, originais', run: { kind: 'footage-yes' } } });
-  if (q.footageOk === false) out.push({ key: 'footage', blocking: true, text: 'Este fluxo precisa da filmagem original da câmera.', action: { label: 'Rever resposta', run: { kind: 'footage-review' } } });
+  if (q.clips.length === 0) out.push({ key: 'videos', blocking: true, text: t('Adicione ao menos um vídeo.'), action: { label: t('Adicionar vídeos'), run: { kind: 'videos' } } });
+  if (q.footageOk === null) out.push({ key: 'footage', blocking: true, text: t('Confirme que os vídeos são os originais da câmera.'), action: { label: t('Sim, originais'), run: { kind: 'footage-yes' } } });
+  if (q.footageOk === false) out.push({ key: 'footage', blocking: true, text: t('Este fluxo precisa da filmagem original da câmera.'), action: { label: t('Rever resposta'), run: { kind: 'footage-review' } } });
   const timed = q.clips.filter(isTimed);
   if (target === 2) {
-    out.push(...untimedNeeds(q, drafts, timed.length === 0, timed.length ? ' Fica fora da geração por enquanto.' : ''));
+    out.push(...untimedNeeds(q, drafts, timed.length === 0, timed.length ? t(' Fica fora da geração por enquanto.') : ''));
     return out;
   }
   if (out.some((n) => n.blocking) || timed.length === 0) {
-    return [...out, ...untimedNeeds(q, drafts, timed.length === 0, timed.length ? ' Fica fora da geração por enquanto.' : '')];
+    return [...out, ...untimedNeeds(q, drafts, timed.length === 0, timed.length ? t(' Fica fora da geração por enquanto.') : '')];
   }
   const st = new Map(q.clips.map((c) => [c.id, statusOf(q, c)]));
   const ready = timed.filter((c) => st.get(c.id) === 'pronto' || st.get(c.id) === 'gerado');
@@ -253,16 +255,16 @@ export function needsFor(target: number, p: Project, drafts: Drafts = {}): Need[
     const s = st.get(c.id);
     if (s === 'cobertura-parcial') {
       const cov = coverageOf(q, c)!;
-      const gap = cov.leadMissingS > 0 && cov.trailMissingS > 0 ? 'o início e o fim estão sem dados'
-        : cov.leadMissingS > 0 ? `os primeiros ${fmtSpan(cov.leadMissingS)} estão sem dados` : `os últimos ${fmtSpan(cov.trailMissingS)} estão sem dados`;
-      out.push({ key: `partial-${c.id}`, blocking: none, text: `${c.name}: ${gap}.${none ? '' : ' Fica fora da geração se não autorizar.'}`,
-        action: { label: 'Gerar com os dados disponíveis', run: { kind: 'partial', clipId: c.id } } });
+      const gap = cov.leadMissingS > 0 && cov.trailMissingS > 0 ? t('o início e o fim estão sem dados')
+        : cov.leadMissingS > 0 ? t('os primeiros {span} estão sem dados', { span: fmtSpan(cov.leadMissingS) }) : t('os últimos {span} estão sem dados', { span: fmtSpan(cov.trailMissingS) });
+      out.push({ key: `partial-${c.id}`, blocking: none, text: `${c.name}: ${gap}.${none ? '' : t(' Fica fora da geração se não autorizar.')}`,
+        action: { label: t('Gerar com os dados disponíveis'), run: { kind: 'partial', clipId: c.id } } });
     } else if (s === 'sem-correspondencia') {
-      out.push({ key: `none-${c.id}`, blocking: none, text: `${c.name}: está fora do período da atividade.${none ? '' : ' Fica fora da geração.'}`,
-        action: { label: 'Revisar horário', run: { kind: 'revise', clipId: c.id } } });
+      out.push({ key: `none-${c.id}`, blocking: none, text: `${c.name}: ${t('está fora do período da atividade.')}${none ? '' : t(' Fica fora da geração.')}`,
+        action: { label: t('Revisar horário'), run: { kind: 'revise', clipId: c.id } } });
     }
   }
-  out.push(...untimedNeeds(q, drafts, false, ' Fica fora da geração.'));
+  out.push(...untimedNeeds(q, drafts, false, t(' Fica fora da geração.')));
   return out;
 }
 

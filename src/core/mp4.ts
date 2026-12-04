@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 // Leitor progressivo de metadados MP4/MOV/INSV: lê apenas cabeçalhos de caixas via Blob.slice,
 // sem carregar o vídeo inteiro (RF03, RNF03).
 
@@ -128,9 +129,9 @@ export async function readMp4Meta(blob: Blob): Promise<Mp4Meta> {
     await walk(0, r.size, 0);
     if (videoSamples && videoTimescale && videoDuration) meta.fps = Math.round((videoSamples / (videoDuration / videoTimescale)) * 100) / 100;
     meta.ok = foundMoov && meta.durationS !== undefined && meta.durationS > 0;
-    if (!meta.ok) meta.error = foundMoov ? 'Duração não encontrada no contêiner.' : 'Estrutura MP4 não encontrada (moov ausente).';
+    if (!meta.ok) meta.error = foundMoov ? t('Duração não encontrada no contêiner.') : t('Estrutura MP4 não encontrada (moov ausente).');
   } catch (e) {
-    meta.ok = false; meta.error = 'Falha ao ler o contêiner: ' + (e as Error).message;
+    meta.ok = false; meta.error = t('Falha ao ler o contêiner: {msg}', { msg: (e as Error).message });
   }
   meta.bytesRead = r.bytesRead;
   return meta;
