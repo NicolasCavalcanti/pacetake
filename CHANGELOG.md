@@ -25,6 +25,8 @@ Qualidade e experiência (prioridades P0 e P1 da especificação de evolução).
 - Gráficos com redução de amostras por faixa, sem travar em atividades longas.
 - Matriz de compatibilidade por destino no app e em `docs/HOMOLOGACAO.md`, com roteiro de teste. O GitHub roda
   tipos, testes de unidade e testes ponta a ponta em toda alteração e só publica depois que tudo passa.
+- Pendente: importação real nos três editores (DJI Mimo, Insta360 App e Insta360 Studio). Até lá, o app mostra
+  cada destino como "Não testado" ou "Em teste", nunca como homologado.
 
 **Jornada, problemas guiados e celular (RF-09 a RF-11)**
 - Três etapas: Adicionar arquivos, Conferir sincronização e Baixar e usar. A conferência reúne o início de cada
