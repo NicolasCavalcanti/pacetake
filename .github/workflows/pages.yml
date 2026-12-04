@@ -20,11 +20,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      SAMPLES_DIR: ${{ runner.temp }}/samples
-      SHOTS: ${{ runner.temp }}/shots
       CHROME_PATH: /usr/bin/google-chrome
     steps:
       - uses: actions/checkout@v4
+      - name: Pastas temporárias dos testes
+        run: |
+          echo "SAMPLES_DIR=$RUNNER_TEMP/samples" >> "$GITHUB_ENV"
+          echo "SHOTS=$RUNNER_TEMP/shots" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
