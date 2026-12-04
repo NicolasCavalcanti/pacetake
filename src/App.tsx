@@ -111,9 +111,10 @@ export default function App() {
     updateClip(clip.id, (c) => {
       let next: Clip = { ...c, meta, metaStatus: meta.ok ? 'ok' : 'failed' };
       if (meta.ok && meta.durationS && c.durationSource !== 'manual') { next.durationS = meta.durationS; next.durationSource = 'metadados'; }
-      // nova leitura não sobrescreve um horário escolhido pela pessoa (CA31)
+      // nova leitura não sobrescreve um horário escolhido pela pessoa (CA31); o valor lido fica guardado para voltar a ele
       const manualChoice = c.confirmed && (c.confirmed.fields.date === 'manual' || c.confirmed.fields.time === 'manual' || c.confirmed.fields.tz === 'manual');
-      if (!manualChoice) next = applyResolution(next, resolveStart(meta.ok || meta.creationNaiveMs ? meta : undefined, parseCameraName(c.name).wall));
+      const auto = resolveStart(meta.ok || meta.creationNaiveMs ? meta : undefined, parseCameraName(c.name).wall);
+      next = manualChoice ? { ...next, auto } : applyResolution(next, auto);
       if (!next.durationS && next.pending && !next.pending.needs.includes('duration')) next.pending = { ...next.pending, needs: [...next.pending.needs, 'duration'] };
       if (!next.durationS && next.confirmed && !next.pending) next.pending = { needs: ['duration'], reason: t('Não foi possível ler a duração deste vídeo.'), review: false, source: next.confirmed.source };
       const signals: string[] = [];

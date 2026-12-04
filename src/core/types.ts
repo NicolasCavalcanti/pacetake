@@ -18,7 +18,8 @@ export interface Sample {
 export interface TimerEvt { t: number; kind: 'start' | 'stop' }
 export interface Interval { start: number; end: number }
 
-export interface IndicatorStat { key: IndicatorKey; count: number; firstT: number; lastT: number }
+/** Presença de um indicador na atividade: primeira e última amostra, lacunas próprias e o limiar usado. */
+export interface IndicatorStat { key: IndicatorKey; count: number; firstT: number; lastT: number; gaps: Interval[]; gapThrMs: number }
 
 export interface Activity {
   fileName: string;
@@ -33,9 +34,14 @@ export interface Activity {
   elapsedS: number;
   timerS?: number;
   totalDistanceM?: number;
+  /** Primeira amostra com medições (registros só com horário não contam). */
   periodStart: number;
+  /** Fim das medições: última amostra útil (+ até 1 s, se a sessão continua). */
   periodEnd: number;
+  /** Só amostras com ao menos um indicador. */
   records: Sample[];
+  /** Registros que só tinham horário, sem medições: ignorados. */
+  emptyRecordCount: number;
   timerEvents: TimerEvt[];
   pauses: Interval[];
   gaps: Interval[];

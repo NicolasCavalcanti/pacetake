@@ -3,7 +3,7 @@ import { CrcCalculator, Decoder, Encoder, Profile, Stream } from '@garmin/fitsdk
 const writeMsg = (enc: Encoder, num: number, mesg: Record<string, unknown>) => (enc as any).onMesg(num, mesg);
 import type { Activity, DestinationId, IndicatorKey, Interval, Sample } from './types';
 import { INDICATOR_KEYS } from './types';
-import { indicatorStats, isUsefulSample, sampleHas } from './fit';
+import { gapThresholdMs, isUsefulSample, sampleHas } from './fit';
 import { APP_VERSION, PROFILE_VERSION, destinationById } from './destinations';
 import { fmtDelta, tzOffsetMinutes } from './time';
 import { buildGpx, type GpxField } from './gpx';
@@ -19,18 +19,24 @@ export interface ClipTiming {
   deltaS: number; // Δ = câmera − atividade
 }
 
-/** Janela consultada no FIT, na referência da atividade: [C − Δ, C + D − Δ). */
+/** Janela consultada no FIT, na referência da atividade: [C − Δ, C + D − Δ). C em segundos inteiros, como no FIT. */
 export function activityWindow(c: ClipTiming): Interval {
-  const start = c.startMs - c.deltaS * 1000;
+  const start = Math.floor(c.startMs / 1000) * 1000 - c.deltaS * 1000;
   return { start, end: start + c.durationS * 1000 };
 }
 
 export type CoverageStatus = 'full' | 'partial' | 'none';
 
-export interface IndicatorCoverage { key: IndicatorKey; count: number; firstOffsetS: number; lastOffsetS: number }
+/** Trecho do vídeo, em segundos desde o início do clipe. */
+export interface Span { fromS: number; toS: number }
+
+/** Um indicador dentro do clipe: amostras, primeira e última, e trechos com dados em que ele falta. */
+export interface IndicatorCoverage { key: IndicatorKey; count: number; firstOffsetS: number; lastOffsetS: number; missing: Span[] }
 
 export interface Coverage {
   status: CoverageStatus;
+  /** 'none' fora do período da atividade ('outside') ou dentro dela, num trecho sem medições ('nodata'). */
+  noneReason?: 'outside' | 'nodata';
   window: Interval;
   sampleCount: number;
   usefulCount: number;
@@ -38,9 +44,16 @@ export interface Coverage {
   trailMissingS: number;
   coveredFromS: number;
   coveredToS: number;
-  gapsInside: { fromS: number; toS: number }[];
-  pausesInside: { fromS: number; toS: number }[];
+  /** primeira e última amostra com medições dentro do clipe (posição no vídeo) */
+  firstSampleS: number;
+  lastSampleS: number;
+  /** maior espaço entre amostras ainda tratado como gravação contínua */
+  maxStepS: number;
+  gapsInside: Span[];
+  pausesInside: Span[];
   indicators: IndicatorCoverage[];
+  /** indicadores da atividade sem nenhuma amostra neste clipe */
+  absent: IndicatorKey[];
   timer: TimerSlice;
 }
 
@@ -80,38 +93,109 @@ export function timerSlice(act: Activity, w: Interval): TimerSlice {
   return { known: true, activeAtStart: state === 'start', activeS: Math.min(active, sessionClip) / 1000, events: inside };
 }
 
+/**
+ * Trechos com medições contínuas dentro de [from, to): o período com dados ([start, end)) menos as lacunas.
+ * As lacunas vão de uma amostra à seguinte; trechos de duração zero (amostra isolada) não contam.
+ */
+export function coveredIntervals(start: number, end: number, gaps: Interval[], from: number, to: number): Interval[] {
+  const lo = Math.max(from, start), hi = Math.min(to, end);
+  if (hi <= lo) return [];
+  const out: Interval[] = [];
+  let cur = lo;
+  for (const g of gaps) {
+    if (g.end <= cur) continue;
+    if (g.start >= hi) break;
+    if (g.start > cur) out.push({ start: cur, end: Math.min(g.start, hi) });
+    cur = Math.max(cur, g.end);
+    if (cur >= hi) break;
+  }
+  if (cur < hi) out.push({ start: cur, end: hi });
+  return out;
+}
+
+/** Partes de `base` não cobertas por `cover` (ambos ordenados e sem sobreposição). */
+function subtractIntervals(base: Interval[], cover: Interval[]): Interval[] {
+  const out: Interval[] = [];
+  for (const b of base) {
+    let cur = b.start;
+    for (const c of cover) {
+      if (c.end <= cur) continue;
+      if (c.start >= b.end) break;
+      if (c.start > cur) out.push({ start: cur, end: c.start });
+      cur = Math.max(cur, c.end);
+      if (cur >= b.end) break;
+    }
+    if (cur < b.end) out.push({ start: cur, end: b.end });
+  }
+  return out;
+}
+
+/**
+ * Cobertura do clipe pelas medições reais (RF-01): só amostras com indicadores contam.
+ * O início e o fim sem dados, as lacunas internas e a falta de cada indicador são apontados por trecho do vídeo;
+ * nada é preenchido nem deslocado.
+ */
 export function computeCoverage(act: Activity, c: ClipTiming): Coverage {
   const w = activityWindow(c);
   const samples = samplesInWindow(act.records, w);
   const useful = samples.filter((s) => isUsefulSample(s));
   const timer = timerSlice(act, w);
+  const D = c.durationS;
   const toS = (t: number) => (t - w.start) / 1000;
-  const iStart = Math.max(w.start, act.periodStart);
-  const iEnd = Math.min(w.end, act.periodEnd);
-  const base = { window: w, sampleCount: samples.length, usefulCount: useful.length, timer };
-  if (iEnd <= iStart || useful.length === 0) {
-    return { ...base, status: 'none', leadMissingS: c.durationS, trailMissingS: 0, coveredFromS: 0, coveredToS: 0, gapsInside: [], pausesInside: [], indicators: [] };
+  const span = (i: Interval): Span => ({ fromS: Math.max(0, toS(i.start)), toS: Math.min(D, toS(i.end)) });
+  const maxStepS = gapThresholdMsOf(act) / 1000;
+  const covered = coveredIntervals(act.periodStart, act.periodEnd, act.gaps, w.start, w.end);
+  const base = { window: w, sampleCount: samples.length, usefulCount: useful.length, timer, maxStepS };
+  if (!covered.length || useful.length === 0) {
+    const overlapsSession = Math.min(w.end, Math.max(act.sessionEnd, act.periodEnd)) > Math.max(w.start, Math.min(act.sessionStart, act.periodStart));
+    return { ...base, status: 'none', noneReason: overlapsSession ? 'nodata' : 'outside', leadMissingS: D, trailMissingS: 0, coveredFromS: 0, coveredToS: 0,
+      firstSampleS: 0, lastSampleS: 0, gapsInside: [], pausesInside: [], indicators: [], absent: act.indicators.map((i) => i.key) };
   }
-  let lead = iStart - w.start;
-  let trail = w.end - iEnd;
+  let lead = covered[0].start - w.start;
+  let trail = w.end - covered[covered.length - 1].end;
   if (lead <= EDGE_TOLERANCE_MS) lead = 0;
   if (trail <= EDGE_TOLERANCE_MS) trail = 0;
-  const gapsInside = act.gaps
-    .filter((g) => g.end > w.start && g.start < w.end)
-    .map((g) => ({ fromS: Math.max(0, toS(g.start)), toS: Math.min(c.durationS, toS(g.end)) }));
-  const pausesInside = act.pauses
-    .filter((p) => p.end > w.start && p.start < w.end)
-    .map((p) => ({ fromS: Math.max(0, toS(p.start)), toS: Math.min(c.durationS, toS(p.end)) }));
-  const indicators = indicatorStats(samples).map((s) => ({ key: s.key, count: s.count, firstOffsetS: toS(s.firstT), lastOffsetS: toS(s.lastT) }));
+  const gapsInside: Span[] = [];
+  for (let i = 1; i < covered.length; i++) gapsInside.push(span({ start: covered[i - 1].end, end: covered[i].start }));
+  const pausesInside = act.pauses.filter((p) => p.end > w.start && p.start < w.end).map(span);
+  // cada indicador: trechos com dados em que ele não aparece por mais que o próprio limiar de lacuna
+  const indicators: IndicatorCoverage[] = [];
+  const absent: IndicatorKey[] = [];
+  for (const st of act.indicators) {
+    let count = 0, first = 0, last = 0;
+    for (const s of useful) if (sampleHas(s, st.key)) { if (!count) first = s.t; last = s.t; count++; }
+    if (!count) { absent.push(st.key); continue; }
+    const end = st.lastT >= act.periodEnd - 1000 ? act.periodEnd : st.lastT;
+    const has = coveredIntervals(st.firstT, end, st.gaps, w.start, w.end);
+    const minMs = Math.max(st.gapThrMs, 5000);
+    const missing = subtractIntervals(covered, has).filter((m) => m.end - m.start >= minMs).map(span);
+    indicators.push({ key: st.key, count, firstOffsetS: toS(first), lastOffsetS: toS(last), missing });
+  }
   return {
     ...base,
     status: lead === 0 && trail === 0 ? 'full' : 'partial',
     leadMissingS: lead / 1000,
     trailMissingS: trail / 1000,
     coveredFromS: lead / 1000,
-    coveredToS: c.durationS - trail / 1000,
-    gapsInside, pausesInside, indicators,
+    coveredToS: D - trail / 1000,
+    firstSampleS: toS(useful[0].t),
+    lastSampleS: toS(useful[useful.length - 1].t),
+    gapsInside, pausesInside, indicators, absent,
   };
+}
+
+const gapThresholdMsOf = (act: Activity) => gapThresholdMs(act.medianIntervalS);
+
+/**
+ * A primeira e a última amostra do arquivo gerado conferem com a cobertura mostrada (RF-01)?
+ * Com início ou fim sem dados, a amostra fica na posição anunciada (±1 s de arredondamento);
+ * com cobertura desde a borda, a primeira/última amostra fica a no máximo um passo de gravação contínua da borda.
+ */
+export function coverageMatchesSamples(cov: Coverage, durationS: number, firstPosS: number, lastPosS: number): { start: boolean; end: boolean } {
+  const step = cov.maxStepS + 1;
+  const start = cov.leadMissingS > 0 ? Math.abs(firstPosS - cov.leadMissingS) <= 1 : firstPosS >= -0.001 && firstPosS <= step;
+  const end = cov.trailMissingS > 0 ? lastPosS <= cov.coveredToS + 0.001 && cov.coveredToS - lastPosS <= step : lastPosS <= durationS && durationS - lastPosS <= step;
+  return { start: start && Math.abs(firstPosS - cov.firstSampleS) <= 1, end: end && Math.abs(lastPosS - cov.lastSampleS) <= 1 };
 }
 
 /** Valor dos indicadores no instante (referência da atividade): amostra mais próxima até 2 s, sem interpolar. */
@@ -361,11 +445,12 @@ export function validateDerived(bytes: Uint8Array, inp: DeriveInput, res: Derive
   const sess = m.sessionMesgs?.[0];
   const sStart = (sess?.startTime as Date | undefined)?.getTime();
   add('resumo', t('Início e duração da sessão iguais ao clipe'), sStart === C && Math.abs(((sess?.totalElapsedTime as number) ?? -1) - inp.timing.durationS) < 0.002);
-  // posição da primeira amostra confere com a prévia
+  // primeira e última amostra conferem com a cobertura mostrada na prévia (RF-01)
   if (times.length) {
-    const firstPos = (times[0] - C) / 1000;
-    const expected = res.coverage.leadMissingS;
-    add('previa', t('Início dos dados confere com a prévia'), Math.abs(firstPos - expected) <= 1.0 || (expected === 0 && firstPos <= 1.0), t('dados a partir de {s} s', { s: firstPos.toFixed(0) }));
+    const firstPos = (times[0] - C) / 1000, lastPos = (times[times.length - 1] - C) / 1000;
+    const m = coverageMatchesSamples(res.coverage, inp.timing.durationS, firstPos, lastPos);
+    add('previa', t('Início dos dados confere com a prévia'), m.start, t('dados a partir de {s} s', { s: firstPos.toFixed(0) }));
+    add('previa-fim', t('Fim dos dados confere com a prévia'), m.end, t('dados até {s} s', { s: lastPos.toFixed(0) }));
   }
   if (res.distanceMode === 'relativa') {
     const d0 = recs.find((r) => typeof r.distance === 'number')?.distance as number | undefined;

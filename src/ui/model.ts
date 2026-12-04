@@ -1,7 +1,7 @@
 import type { Mp4Meta } from '../core/mp4';
 import type { DeriveResult, Coverage } from '../core/engine';
 import type { Brand, FileRole } from '../core/naming';
-import type { StartField, WallDate, WallTime } from '../core/startTime';
+import type { StartField, StartResolution, StartSource, WallDate, WallTime } from '../core/startTime';
 import type { DestinationId } from '../core/types';
 import { t, tk } from '../i18n';
 
@@ -16,6 +16,8 @@ export interface ConfirmedTime {
   source: string;
   raw?: string;
   fields: { date: FieldOrigin; time: FieldOrigin; tz: FieldOrigin };
+  /** fuso deduzido do deslocamento entre nome (local) e metadado (UTC); o instante é exato */
+  zoneInferred?: boolean;
 }
 
 /** O que falta para resolver o início, preservando o que já foi lido. */
@@ -27,6 +29,8 @@ export interface PendingTime {
   review: boolean;
   source: string;
   raw?: string;
+  /** origens divergentes lidas do arquivo (nome e metadado), para escolher uma */
+  alternatives?: StartSource[];
 }
 
 export type ClipMode = 'file' | 'manual';
@@ -43,6 +47,8 @@ export interface Clip {
   meta?: Mp4Meta;
   /** valor extraído dos metadados, preservado mesmo após edição manual */
   extractedRaw?: string;
+  /** leitura automática do início, guardada para "voltar ao valor lido" (RF-02) */
+  auto?: StartResolution;
   confirmed: ConfirmedTime | null;
   pending: PendingTime | null;
   editing: boolean;
@@ -63,7 +69,7 @@ export type ClipStatus =
 export const STATUS_LABEL: Record<ClipStatus, string> = {
   lendo: tk('Lendo metadados'),
   'aguardando-horario': tk('Aguardando horário'),
-  'precisa-revisao': tk('Precisa de revisão'),
+  'precisa-revisao': tk('Início a confirmar'),
   'aguardando-duracao': tk('Aguardando duração'),
   editando: tk('Edição pendente'),
   'aguardando-atividade': tk('Aguardando atividade'),
@@ -111,7 +117,7 @@ const ORIGIN_WORD = { date: tk('data'), time: tk('horário'), tz: tk('fuso') };
 
 export function originLabel(c: ConfirmedTime): string {
   const f = c.fields;
-  if (f.date === 'auto' && f.time === 'auto' && f.tz === 'auto') return t('Horário detectado nos metadados');
+  if (f.date === 'auto' && f.time === 'auto' && f.tz === 'auto') return c.zoneInferred ? t('Horário detectado nos metadados; fuso deduzido') : t('Horário detectado nos metadados');
   if (f.date === 'manual' && f.time === 'manual' && f.tz === 'manual') return t('Horário informado manualmente');
   const list = (o: FieldOrigin) => (['date', 'time', 'tz'] as const).filter((k) => f[k] === o).map((k) => t(ORIGIN_WORD[k])).join(t(' e '));
   return t('{auto} dos metadados; {manual} informado(s) por você', { auto: list('auto'), manual: list('manual') });

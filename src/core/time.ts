@@ -18,7 +18,66 @@ export function tzOffsetMinutes(timeZone: string, instantMs: number): number {
 
 export interface WallClock { y: number; mo: number; d: number; h: number; mi: number; s: number }
 
-/** Converte um horário de parede (data/hora local) num fuso para o instante UTC. */
+/**
+ * Resultado de converter um horário local num fuso (RF-03):
+ * 'ok' (um único instante), 'gap' (o horário não existe: o relógio adiantou nesse dia)
+ * ou 'ambiguous' (o horário acontece duas vezes: o relógio atrasou nesse dia).
+ */
+export type LocalTime =
+  | { kind: 'ok'; instant: number; offsetMin: number }
+  | { kind: 'gap'; offsetBeforeMin: number; offsetAfterMin: number }
+  | { kind: 'ambiguous'; earlier: number; later: number; offsetEarlierMin: number; offsetLaterMin: number };
+
+export function resolveLocal(w: WallClock, timeZone: string): LocalTime {
+  const naive = Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi, w.s);
+  const offsets = [-1, 0, 1].map((k) => tzOffsetMinutes(timeZone, naive + k * 86400000));
+  const instants = [...new Set(offsets.map((o) => naive - o * 60000))]
+    .filter((i) => tzOffsetMinutes(timeZone, i) * 60000 === naive - i)
+    .sort((a, b) => a - b);
+  const off = (i: number) => (naive - i) / 60000;
+  if (instants.length === 1) return { kind: 'ok', instant: instants[0], offsetMin: off(instants[0]) };
+  if (instants.length > 1) {
+    const a = instants[0], b = instants[instants.length - 1];
+    return { kind: 'ambiguous', earlier: a, later: b, offsetEarlierMin: off(a), offsetLaterMin: off(b) };
+  }
+  return { kind: 'gap', offsetBeforeMin: offsets[0], offsetAfterMin: offsets[2] };
+}
+
+/** Instantes possíveis de um horário local: nenhum (não existe), um, ou dois (repetido). */
+export function localInstants(w: WallClock, timeZone: string): number[] {
+  const r = resolveLocal(w, timeZone);
+  return r.kind === 'ok' ? [r.instant] : r.kind === 'ambiguous' ? [r.earlier, r.later] : [];
+}
+
+/** Soma dias a uma data de parede, respeitando a virada de mês e de ano. */
+export function addDays(w: { y: number; mo: number; d: number }, n: number): { y: number; mo: number; d: number } {
+  const dt = new Date(Date.UTC(w.y, w.mo - 1, w.d + n));
+  return { y: dt.getUTCFullYear(), mo: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
+}
+
+/**
+ * Horário "hh:mm:ss" digitado → instante no fuso, no dia (anterior, o mesmo ou o seguinte) mais próximo
+ * do intervalo de referência. Assim um acontecimento depois da meia-noite cai no dia certo (RF-03).
+ */
+export function nearestInstant(text: string, timeZone: string, ref: { from: number; to: number }): number | null {
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(text.trim());
+  if (!m) return null;
+  const h = +m[1], mi = +m[2], s = +(m[3] ?? 0);
+  if (h > 23 || mi > 59 || s > 59) return null;
+  const mid = (ref.from + ref.to) / 2;
+  const day = instantToWallClock(mid, timeZone);
+  const dist = (i: number) => (i < ref.from ? ref.from - i : i > ref.to ? i - ref.to : 0);
+  let best: number | null = null;
+  for (const k of [-1, 0, 1]) {
+    for (const i of localInstants({ ...addDays(day, k), h, mi, s }, timeZone)) {
+      if (best === null || dist(i) < dist(best) || (dist(i) === dist(best) && Math.abs(i - mid) < Math.abs(best - mid))) best = i;
+    }
+  }
+  return best;
+}
+
+/** Converte um horário de parede (data/hora local) num fuso para o instante UTC.
+ *  Em horário inexistente ou repetido (horário de verão), use resolveLocal para não escolher em silêncio. */
 export function wallClockToInstant(w: WallClock, timeZone: string): number {
   const naive = Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi, w.s);
   let off = tzOffsetMinutes(timeZone, naive);

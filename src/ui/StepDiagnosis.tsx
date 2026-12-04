@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { DESTINATIONS, destinationById } from '../core/destinations';
 import { SPORT_LABEL } from '../core/fit';
-import { COMMON_ZONES, fmtDateBR, fmtTimeHMS, parseDateBR, parseTimeHMS, zoneForOffset } from '../core/startTime';
+import { COMMON_ZONES, fmtDateBR, fmtTimeHMS, parseDateBR, parseTimeHMS, zoneForOffset, zoneLabel, type StartSource } from '../core/startTime';
 import { INDICATOR_LABEL, type DestinationId } from '../core/types';
-import { fmtDur, fmtInstant, fmtOffset, listTimeZones, parseDur, tzOffsetMinutes, wallClockToInstant } from '../core/time';
+import { fmtDur, fmtInstant, fmtOffset, listTimeZones, parseDur, resolveLocal, tzOffsetMinutes } from '../core/time';
 import { NeedsPanel, Notice, Pill, StatusPill } from './common';
 import { TimeHelp } from './TimeHelp';
 import { isGalleryPickerName, parseCameraName, wallFromOriginalName } from '../core/naming';
 import { destinationMismatch, isTimed, originLabel, type Clip } from './model';
 import {
-  applyDraft, applyZoneToPending, coverageOf, editorBase, editorSig, initialDraft, isBlocked, liveDraft, needsOnlyZone, pendingText,
-  type DraftField, type StepCtx, type TimeDraft,
+  applyDraft, applyZoneToPending, canRestore, coverageOf, editorBase, editorSig, initialDraft, isBlocked, liveDraft, localTimeIssue, needsOnlyZone, noneText,
+  pendingText, restoreExtracted, type DraftField, type StepCtx, type TimeDraft,
 } from './project';
 import { fmtInt, t, tk, tx } from '../i18n';
 
@@ -31,7 +31,8 @@ export function ZoneSelect({ value, onChange, at, id, placeholder = t('Escolha o
 }
 
 /** Nome amigável de um fuso, no idioma atual (ou o identificador IANA). */
-export const zoneName = (id: string) => { const z = COMMON_ZONES.find((c) => c.id === id); return z ? t(z.label) : id; };
+export const zoneName = zoneLabel;
+const SOURCE_LABEL = { name: tk('Nome original do arquivo (horário local da câmera)'), meta: tk('Metadado creation_time (o arquivo não diz o fuso)') } as const;
 const DURATION_SOURCE = { metadados: tk('metadados'), manual: tk('manual') } as const;
 
 /** Instante de referência para mostrar o deslocamento dos fusos (horário de verão). */
@@ -177,7 +178,12 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
   const pend = clip.pending;
   const base = editorBase(clip);
   const d = liveDraft(clip, drafts) ?? initialDraft(clip);
-  const set = (patch: Partial<TimeDraft>) => setDraft(clip.id, { ...d, ...patch, sig: editorSig(clip) });
+  const set = (patch: Partial<TimeDraft>) => {
+    const next: TimeDraft = { ...d, ...patch, sig: editorSig(clip) };
+    // outra data, hora ou fuso: a escolha entre horários repetidos vale de novo só se for feita de novo
+    if (!('occ' in patch) && (patch.date !== undefined || patch.time !== undefined || patch.tz !== undefined)) delete next.occ;
+    setDraft(clip.id, next);
+  };
   const needs = new Set(editing ? [] : pend?.needs ?? []);
   const [open, setOpen] = useState<Partial<Record<DraftField, boolean>>>({});
   const [err, setErr] = useState<string | null>(null);
@@ -205,12 +211,18 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
     updateClip(clip.id, (c) => { const r2 = applyDraft(c, d); return r2.ok ? r2.clip : c; });
   };
 
+  // horário de verão: horário inexistente ou repetido no fuso escolhido pede decisão explícita (RF-03)
+  const dt0 = parseDateBR(d.date), tm0 = parseTimeHMS(d.time);
+  const dst = dt0 && tm0 && d.tz ? localTimeIssue(dt0, tm0, d.tz) : null;
   const endPreview = (() => {
-    const dt = parseDateBR(d.date), tm = parseTimeHMS(d.time), dur = parseDur(d.dur);
-    if (!dt || !tm || !d.tz || dur === null || !(dur > 0)) return null;
-    const s = wallClockToInstant({ ...dt, ...tm }, d.tz);
-    return { end: s + dur * 1000, utc: new Date(s).toISOString().replace('.000Z', ' UTC').replace('T', ' ') };
+    const dur = parseDur(d.dur);
+    if (!dt0 || !tm0 || !d.tz || dur === null || !(dur > 0)) return null;
+    const loc = resolveLocal({ ...dt0, ...tm0 }, d.tz);
+    const s = loc.kind === 'ok' ? loc.instant : loc.kind === 'ambiguous' && d.occ ? (d.occ === 'first' ? loc.earlier : loc.later) : null;
+    if (s === null) return null;
+    return { end: s + dur * 1000, utc: new Date(s).toISOString().replace('.000Z', ' UTC').replace('T', ' '), off: fmtOffset(tzOffsetMinutes(d.tz, s)) };
   })();
+  const useSource = (s: StartSource) => set({ date: fmtDateBR(s.date), time: fmtTimeHMS(s.time) });
 
   return (
     <div className="card stack" id="clip-editor">
@@ -229,21 +241,39 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
         <div className="stack-sm">
           <Notice tone="info" title={originLabel(clip.confirmed)}>
             <span className="num">{fmtInstant(clip.confirmed.startMs, clip.confirmed.timeZone, true)} · {zoneName(clip.confirmed.timeZone)} ({fmtOffset(tzOffsetMinutes(clip.confirmed.timeZone, clip.confirmed.startMs))})</span>
+            {clip.confirmed.zoneInferred && clip.confirmed.fields.tz === 'auto' && (
+              <div className="xs muted" style={{ marginTop: 4 }}>{t('O instante vem do metadado em UTC; o fuso foi deduzido pela diferença para o nome do arquivo ({off}). Se a câmera estava em outro fuso com o mesmo deslocamento, troque o fuso: o instante não muda.', { off: fmtOffset(tzOffsetMinutes(clip.confirmed.timeZone, clip.confirmed.startMs)) })}</div>
+            )}
           </Notice>
           <table className="kv num"><tbody>
             <tr><td>{t('Fim calculado')}</td><td>{fmtInstant(clip.confirmed.startMs + clip.durationS * 1000, clip.confirmed.timeZone, true)}</td></tr>
             <tr><td>{t('Duração')}</td><td>{fmtDur(clip.durationS)}{clip.durationSource ? ` (${t(DURATION_SOURCE[clip.durationSource])})` : ''}</td></tr>
             {clip.extractedRaw && <tr><td>{t('Valor lido')}</td><td>{tx(clip.extractedRaw)}</td></tr>}
           </tbody></table>
-          {cov?.status === 'none' && <Notice tone="error" title={t('Este clipe está fora da atividade.')}>{t('Este vídeo está fora do período registrado. Revise o horário ou selecione outra atividade.')}</Notice>}
+          {cov?.status === 'none' && <Notice tone="error" title={cov.noneReason === 'nodata' ? t('Não há medições no trecho deste clipe.') : t('Este clipe está fora da atividade.')}>{noneText(cov)}</Notice>}
           {cov?.status === 'partial' && <Notice tone="warn" title={t('Cobertura parcial')}>{t('Há dados de {from} a {to} deste vídeo. Confira na sincronização.', { from: fmtDur(cov.coveredFromS), to: fmtDur(cov.coveredToS) })}</Notice>}
-          <div className="row"><button className="btn small" onClick={() => updateClip(clip.id, (c) => ({ ...c, editing: true }))}>{t('Alterar data ou horário')}</button></div>
+          <div className="row">
+            <button className="btn small" onClick={() => updateClip(clip.id, (c) => ({ ...c, editing: true }))}>{t('Alterar data ou horário')}</button>
+            {canRestore(clip) && <button className="btn small ghost" onClick={() => { setDraft(clip.id, null); updateClip(clip.id, restoreExtracted); }}>{t('Voltar ao valor lido do arquivo')}</button>}
+          </div>
         </div>
       ) : (
         <div className="stack">
           {!editing && pend && (
             <Notice tone="warn" title={pend.review ? t('Confira o início deste vídeo.') : pend.needs.includes('date') ? t('Não conseguimos identificar quando este vídeo começou.') : t('Falta pouco para usar o horário lido.')}>
               {tx(pend.reason)}
+              {pend.alternatives && (
+                <div className="stack-sm" style={{ marginTop: 8 }} id="start-sources">
+                  <span className="small"><strong>{t('Início a confirmar: as duas origens do arquivo')}</strong></span>
+                  {pend.alternatives.map((s) => (
+                    <div key={s.from} className="row between source-row">
+                      <span className="small"><span className="num" style={{ fontWeight: 600 }}>{fmtDateBR(s.date)} {fmtTimeHMS(s.time)}</span> · {t(SOURCE_LABEL[s.from])}</span>
+                      <button type="button" className="btn small" onClick={() => useSource(s)}>{t('Usar este')}</button>
+                    </div>
+                  ))}
+                  <span className="xs muted">{t('Nenhuma das duas é presumida correta. Confira o início no app da câmera ou no editor e escolha, ou digite o valor certo abaixo.')}</span>
+                </div>
+              )}
             </Notice>
           )}
           {editing && <Notice tone="info" title={t('Alterando data ou horário')}>{t('O valor lido do arquivo fica guardado. A geração deste clipe fica suspensa até você aplicar ou cancelar.')}</Notice>}
@@ -273,7 +303,18 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
           {!d.tz && act && act.localOffsetMin !== undefined && showField('tz') && (
             <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => set({ tz: zoneForOffset(act.localOffsetMin!, act.sessionStart) })}>{t('Usar o fuso registrado na atividade ({off})', { off: fmtOffset(act.localOffsetMin) })}</button>
           )}
-          {endPreview && <span className="small num">{t('Fim calculado: {end}', { end: fmtInstant(endPreview.end, d.tz, true) })} · {t('início em {utc}', { utc: endPreview.utc })}</span>}
+          {dst && (
+            <Notice tone={dst.kind === 'gap' ? 'error' : 'warn'} title={dst.kind === 'gap' ? t('Horário inexistente nesse fuso') : t('Horário repetido nesse fuso')}>
+              {dst.text}
+              {dst.kind === 'ambiguous' && (
+                <div className="row" role="radiogroup" aria-label={t('Qual das duas ocorrências')} style={{ marginTop: 8 }}>
+                  <button type="button" role="radio" aria-checked={d.occ === 'first'} className="btn small" onClick={() => set({ occ: 'first' })}>{t('A primeira ({off})', { off: fmtOffset(dst.offsets[0]) })}</button>
+                  <button type="button" role="radio" aria-checked={d.occ === 'second'} className="btn small" onClick={() => set({ occ: 'second' })}>{t('A segunda ({off})', { off: fmtOffset(dst.offsets[1]) })}</button>
+                </div>
+              )}
+            </Notice>
+          )}
+          {endPreview && <span className="small num">{t('Fim calculado: {end}', { end: fmtInstant(endPreview.end, d.tz, true) })} · {t('início em {utc} (deslocamento aplicado: {off})', { utc: endPreview.utc, off: endPreview.off })}</span>}
           <TimeHelp defaultOpen={!editing && !!pend && (pend.review || pend.needs.includes('date'))} brand={helpBrand} />
           {err && <Notice tone="error" title={tx(err)} />}
           <div className="row">

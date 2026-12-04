@@ -5,6 +5,12 @@ const writeMsg = (enc: Encoder, num: number, mesg: Record<string, unknown>) => (
 export interface FixtureOpts {
   start?: string; seconds?: number; pauseAt?: number; pauseLen?: number; sport?: string;
   sessions?: number; distReset?: number; noTimer?: boolean; gapAt?: number; gapLen?: number;
+  /** primeiros N segundos com registros só de horário, sem medições */
+  emptyLead?: number;
+  /** frequência cardíaca ausente a partir deste segundo, por hrDropLen s (padrão 60) */
+  hrDropAt?: number; hrDropLen?: number;
+  /** gravação inteligente: um registro a cada N segundos */
+  every?: number;
 }
 
 /** FIT de atividade sintético, 1 Hz, semelhante ao caso-base (Zepp, 28/11/2026 14:41:29Z). */
@@ -21,13 +27,18 @@ export function makeActivityFit(o: FixtureOpts = {}): Uint8Array {
     if (o.pauseAt !== undefined && i === o.pauseAt && !o.noTimer) writeMsg(e, Profile.MesgNum.EVENT, { timestamp: d(t), event: 'timer', eventType: 'stopAll' });
     if (o.pauseAt !== undefined && i === o.pauseAt + (o.pauseLen ?? 5) && !o.noTimer) writeMsg(e, Profile.MesgNum.EVENT, { timestamp: d(t), event: 'timer', eventType: 'start' });
     if (o.gapAt !== undefined && i >= o.gapAt && i < o.gapAt + (o.gapLen ?? 30)) continue;
+    if (o.emptyLead !== undefined && i < o.emptyLead) { writeMsg(e, Profile.MesgNum.RECORD, { timestamp: d(t) }); continue; }
     const paused = o.pauseAt !== undefined && i >= o.pauseAt && i < o.pauseAt + (o.pauseLen ?? 5);
     if (!paused) dist += 3;
     if (o.distReset !== undefined && i === o.distReset) dist = 0;
-    writeMsg(e, Profile.MesgNum.RECORD, {
-      timestamp: d(t), heartRate: 100 + (i % 60), distance: dist, enhancedSpeed: paused ? 0 : 3,
+    if (o.every && i % o.every !== 0 && i !== seconds) continue;
+    const rec: Record<string, unknown> = {
+      timestamp: d(t), distance: dist, enhancedSpeed: paused ? 0 : 3,
       positionLat: 100000000 + i * 100, positionLong: -500000000 - i * 100, enhancedAltitude: 50, cadence: 85,
-    });
+    };
+    const hrOff = o.hrDropAt !== undefined && i >= o.hrDropAt && i < o.hrDropAt + (o.hrDropLen ?? 60);
+    if (!hrOff) rec.heartRate = 100 + (i % 60);
+    writeMsg(e, Profile.MesgNum.RECORD, rec);
   }
   const end = start + seconds * 1000;
   if (!o.noTimer) writeMsg(e, Profile.MesgNum.EVENT, { timestamp: d(end), event: 'timer', eventType: 'stopAll' });

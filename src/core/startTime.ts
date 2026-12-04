@@ -8,9 +8,16 @@ export interface WallDate { y: number; mo: number; d: number }
 export interface WallTime { h: number; mi: number; s: number }
 export type StartField = 'date' | 'time' | 'tz' | 'duration';
 
+/** Uma origem lida do arquivo, mostrada lado a lado quando as origens divergem (RF-02). */
+export interface StartSource { from: 'name' | 'meta'; date: WallDate; time: WallTime }
+
 export type StartResolution =
-  | { kind: 'resolved'; instant: number; timeZone: string; source: string; raw: string }
-  | { kind: 'partial'; date?: WallDate; time?: WallTime; needs: StartField[]; reason: string; source: string; raw?: string; review: boolean };
+  | { kind: 'resolved'; instant: number; timeZone: string; source: string; raw: string;
+      /** fuso deduzido pela diferença entre o nome (horário local) e o metadado (UTC): o instante é exato, o nome do fuso é dedução */
+      zoneInferred?: boolean; offsetMin?: number }
+  | { kind: 'partial'; date?: WallDate; time?: WallTime; needs: StartField[]; reason: string; source: string; raw?: string; review: boolean;
+      /** origens divergentes, para a pessoa escolher uma (a confirmar) */
+      alternatives?: StartSource[] };
 
 const TOL_MS = 2000;
 const MIN_YEAR = 2005;
@@ -38,6 +45,9 @@ export const COMMON_ZONES: { id: string; label: string }[] = [
   { id: 'Asia/Tokyo', label: tk('Tóquio') },
 ];
 
+/** Nome amigável de um fuso, no idioma atual (ou o identificador IANA). */
+export const zoneLabel = (id: string) => { const z = COMMON_ZONES.find((c) => c.id === id); return z ? t(z.label) : id.replace(/_/g, ' '); };
+
 /** Escolhe um fuso nomeado com o deslocamento dado no instante; senão, um fuso fixo Etc/GMT. */
 export function zoneForOffset(offsetMin: number, at: number): string {
   const named = COMMON_ZONES.find((z) => tzOffsetMinutes(z.id, at) === offsetMin);
@@ -63,11 +73,12 @@ export function resolveStart(meta: Mp4Meta | undefined, nameWall: WallClock | un
       // metadado em UTC e nome em horário local: o instante e o fuso ficam definidos
       const instant = meta!.creationNaiveMs!;
       return { kind: 'resolved', instant, timeZone: zoneForOffset(-q / 60000, instant), source: t('Metadados do vídeo (UTC) e nome do arquivo (horário local)'),
-        raw: t('{mv} UTC (creation_time); {name} local (nome do arquivo)', { mv: fmtRaw(mv), name: fmtRaw(nameOk) }) };
+        raw: t('{mv} UTC (creation_time); {name} local (nome do arquivo)', { mv: fmtRaw(mv), name: fmtRaw(nameOk) }), zoneInferred: true, offsetMin: -q / 60000 };
     }
     return { kind: 'partial', ...split(nameOk), needs: ['tz'], review: true, source: t('Nome do arquivo'),
       reason: t('Os metadados e o nome do arquivo indicam horários diferentes. Confira o início no editor ou na câmera.'),
-      raw: t('{mv} (creation_time); {name} (nome do arquivo)', { mv: fmtRaw(mv), name: fmtRaw(nameOk) }) };
+      raw: t('{mv} (creation_time); {name} (nome do arquivo)', { mv: fmtRaw(mv), name: fmtRaw(nameOk) }),
+      alternatives: [{ from: 'name', ...split(nameOk) }, { from: 'meta', ...split(mv) }] };
   }
   if (mv) {
     // sem o nome original da câmera, o arquivo pode ser uma cópia salva pela galeria ou exportada

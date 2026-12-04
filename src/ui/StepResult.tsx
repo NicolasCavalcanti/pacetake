@@ -13,7 +13,7 @@ const PUBLIC_URL = 'https://nicolascavalcanti.github.io/pacetake/';
 const REASONS = [tk('Dados fora do tempo'), tk('Arquivo não aceito'), tk('Indicadores faltando'), tk('Não encontrei o arquivo no celular'), tk('Outro')];
 
 export function StepResult(props: StepCtx & { generate: (ids: string[]) => void; cancel: () => void; processing: { done: number; total: number } | null }) {
-  const { p, update, updateClip, statuses } = props;
+  const { p, update, updateClip, statuses, coverages } = props;
   const act = p.activity!;
   const dest = destinationById(p.destination!);
   const timed = p.clips.filter(isTimed).sort((a, b) => a.confirmed!.startMs - b.confirmed!.startMs);
@@ -40,7 +40,7 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
     if (s === 'precisa-revisao') return t('Horário precisa de revisão.');
     if (s === 'aguardando-duracao') return t('Aguardando duração.');
     if (s === 'editando') return t('Edição de horário pendente.');
-    if (s === 'sem-correspondencia') return t('Fora do período registrado da atividade.');
+    if (s === 'sem-correspondencia') return coverages.get(c.id)?.noneReason === 'nodata' ? t('Sem medições no trecho do clipe.') : t('Fora do período registrado da atividade.');
     if (s === 'cobertura-parcial') return t('Cobertura parcial sem autorização para gerar com os dados disponíveis.');
     return t('Não elegível.');
   }
@@ -54,6 +54,8 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
       clip: c.name, files: c.files, start: new Date(c.startMs).toISOString(), timeZone: c.timeZone, durationS: c.durationS, deltaS: c.deltaS, deltaSource: c.deltaSource,
       output: c.result?.ok ? c.result.fileName : null, outputGpx: c.result?.ok ? c.result.gpx?.fileName ?? null : null, coverage: c.result?.coverage.status ?? null,
       dataFromS: c.result?.coverage.coveredFromS, dataToS: c.result?.coverage.coveredToS, distanceMode: c.result?.distanceMode,
+      gapsInside: c.result?.coverage.gapsInside, indicatorsMissing: c.result?.coverage.indicators.filter((i) => i.missing.length).map((i) => ({ indicator: i.key, missing: i.missing })),
+      indicatorsAbsent: c.result?.coverage.absent,
       omitted: c.result?.omittedFields, checks: c.result?.checks.map((k) => ({ id: k.id, ok: k.ok })), excluded: c.excludedReason ?? null,
     })),
   });

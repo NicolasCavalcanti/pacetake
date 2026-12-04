@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
-import { MAX_CLIPS, missingWords, type StepCtx } from './project';
+import { localTimeIssue, MAX_CLIPS, missingWords, type StepCtx } from './project';
 import { TimeHelp } from './TimeHelp';
 import { DESTINATIONS } from '../core/destinations';
 import { SPORT_LABEL } from '../core/fit';
-import { fmtDur, fmtInstant, fmtOffset, tzOffsetMinutes, listTimeZones, parseDur, parseInputWall, wallClockToInstant } from '../core/time';
+import { fmtDur, fmtInstant, fmtOffset, tzOffsetMinutes, listTimeZones, parseDur, parseInputWall, resolveLocal, type WallClock } from '../core/time';
 import { NeedsPanel, Notice, Pill, StatusPill } from './common';
 import { destinationMismatch } from './model';
 import { wallFromOriginalName } from '../core/naming';
@@ -56,6 +56,14 @@ export function StepFiles(props: Props) {
   const [mDur, setMDur] = useState('');
   const [mErr, setMErr] = useState<string | null>(null);
   const [mOrig, setMOrig] = useState('');
+  const [mOcc, setMOcc] = useState<'first' | 'second' | null>(null);
+  // horário de verão: horário inexistente ou repetido no fuso pede decisão explícita (RF-03)
+  const mInstant = (w: WallClock): number | null => {
+    const loc = resolveLocal(w, mTz);
+    return loc.kind === 'ok' ? loc.instant : loc.kind === 'ambiguous' && mOcc ? (mOcc === 'first' ? loc.earlier : loc.later) : null;
+  };
+  const mWall = parseInputWall(mStart);
+  const mDst = mWall ? localTimeIssue(mWall, mWall, mTz) : null;
   const zones = listTimeZones();
   const pad = (n: number) => String(n).padStart(2, '0');
   const mOrigParsed = mOrig.trim() ? wallFromOriginalName(mOrig) : undefined;
@@ -73,16 +81,19 @@ export function StepFiles(props: Props) {
     const d = parseDur(mDur);
     if (!mName.trim()) return setMErr(t('Dê um nome ao clipe.'));
     if (!w) return setMErr(t('Informe data e hora de início (dia, mês, ano, hora, minuto e segundo).'));
+    const startMs = mInstant(w);
+    if (startMs === null) return setMErr(localTimeIssue(w, w, mTz)?.text ?? null);
     if (d === null || d <= 0) return setMErr(t('Informe uma duração positiva, por exemplo 30:21.'));
     setMErr(null);
-    props.onManual(mName.trim(), wallClockToInstant(w, mTz), mTz, d, `${mStart} ${mTz}`);
-    setMName(''); setMStart(''); setMDur(''); setMOrig(''); setShowManual(false);
+    props.onManual(mName.trim(), startMs, mTz, d, `${mStart} ${mTz}`);
+    setMName(''); setMStart(''); setMDur(''); setMOrig(''); setMOcc(null); setShowManual(false);
   };
 
   const mPreviewEnd = (() => {
     const w = parseInputWall(mStart); const d = parseDur(mDur);
     if (!w || d === null || d <= 0) return null;
-    return fmtInstant(wallClockToInstant(w, mTz) + d * 1000, mTz, true);
+    const s = mInstant(w);
+    return s === null ? null : fmtInstant(s + d * 1000, mTz, true);
   })();
 
   return (
@@ -153,10 +164,21 @@ export function StepFiles(props: Props) {
               </label>
               <label className="field">{t('Nome do clipe')}<input type="text" value={mName} onChange={(e) => setMName(e.target.value)} placeholder={t('Ex.: {name}', { name: t('Trilha_01') })} /></label>
               <div className="grid-2" style={{ gap: 12 }}>
-                <label className="field">{t('Início (data e hora)')}<input type="datetime-local" step={1} value={mStart} onChange={(e) => setMStart(e.target.value)} /></label>
+                <label className="field">{t('Início (data e hora)')}<input type="datetime-local" step={1} value={mStart} onChange={(e) => { setMStart(e.target.value); setMOcc(null); }} /></label>
                 <label className="field">{t('Duração')}<input type="text" inputMode="decimal" value={mDur} onChange={(e) => setMDur(e.target.value)} placeholder={t('mm:ss ou h:mm:ss')} /></label>
               </div>
-              <label className="field">{t('Fuso horário do início')}<select value={mTz} onChange={(e) => setMTz(e.target.value)}>{zones.map((z) => <option key={z}>{z}</option>)}</select></label>
+              <label className="field">{t('Fuso horário do início')}<select value={mTz} onChange={(e) => { setMTz(e.target.value); setMOcc(null); }}>{zones.map((z) => <option key={z}>{z}</option>)}</select></label>
+              {mDst && (
+                <Notice tone={mDst.kind === 'gap' ? 'error' : 'warn'} title={mDst.kind === 'gap' ? t('Horário inexistente nesse fuso') : t('Horário repetido nesse fuso')}>
+                  {mDst.text}
+                  {mDst.kind === 'ambiguous' && (
+                    <div className="row" role="radiogroup" aria-label={t('Qual das duas ocorrências')} style={{ marginTop: 8 }}>
+                      <button type="button" role="radio" aria-checked={mOcc === 'first'} className="btn small" onClick={() => setMOcc('first')}>{t('A primeira ({off})', { off: fmtOffset(mDst.offsets[0]) })}</button>
+                      <button type="button" role="radio" aria-checked={mOcc === 'second'} className="btn small" onClick={() => setMOcc('second')}>{t('A segunda ({off})', { off: fmtOffset(mDst.offsets[1]) })}</button>
+                    </div>
+                  )}
+                </Notice>
+              )}
               {mPreviewEnd && <p className="small num">{t('Fim calculado: {end}', { end: mPreviewEnd })}</p>}
               {mErr && <Notice tone="error" title={tx(mErr)} />}
               <div className="row"><button className="btn" onClick={submitManual}>{t('Adicionar clipe')}</button></div>

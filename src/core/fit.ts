@@ -48,34 +48,41 @@ export function isUsefulSample(s: Sample, keys: IndicatorKey[] = INDICATOR_KEYS)
   return keys.some((k) => sampleHas(s, k));
 }
 
-export function indicatorStats(records: Sample[]): IndicatorStat[] {
-  const out: IndicatorStat[] = [];
-  for (const key of INDICATOR_KEYS) {
-    let count = 0, firstT = 0, lastT = 0;
-    for (const r of records) {
-      if (!sampleHas(r, key)) continue;
-      if (count === 0) firstT = r.t;
-      lastT = r.t; count++;
-    }
-    if (count > 0) out.push({ key, count, firstT, lastT });
-  }
-  return out;
-}
-
 export function median(values: number[]): number {
   if (!values.length) return 1;
   const v = [...values].sort((a, b) => a - b);
   return v[Math.floor(v.length / 2)];
 }
 
+/** Limiar de lacuna: espaço entre amostras maior que 3× o intervalo típico (no mínimo 5 s).
+ *  Abaixo dele, a gravação é contínua (inclusive com gravação inteligente, a cada poucos segundos). */
+export const gapThresholdMs = (medianS: number) => Math.max(5, medianS * 3) * 1000;
+
+/** Lacunas entre instantes consecutivos (ordenados) maiores que o limiar. */
+function gapsOf(times: number[], thrMs: number): Interval[] {
+  const gaps: Interval[] = [];
+  for (let i = 1; i < times.length; i++) if (times[i] - times[i - 1] > thrMs) gaps.push({ start: times[i - 1], end: times[i] });
+  return gaps;
+}
+
 /** Intervalos sem amostras: espaço entre registros consecutivos maior que o limiar. */
 export function findGaps(records: Sample[], medianS: number): Interval[] {
-  const thr = Math.max(5, medianS * 3) * 1000;
-  const gaps: Interval[] = [];
-  for (let i = 1; i < records.length; i++) {
-    if (records[i].t - records[i - 1].t > thr) gaps.push({ start: records[i - 1].t, end: records[i].t });
+  return gapsOf(records.map((r) => r.t), gapThresholdMs(medianS));
+}
+
+/** Presença de cada indicador: contagem, primeira e última amostra e lacunas próprias (RF-01). */
+export function indicatorStats(records: Sample[]): IndicatorStat[] {
+  const out: IndicatorStat[] = [];
+  for (const key of INDICATOR_KEYS) {
+    const times: number[] = [];
+    for (const r of records) if (sampleHas(r, key)) times.push(r.t);
+    if (!times.length) continue;
+    const steps: number[] = [];
+    for (let i = 1; i < times.length; i++) steps.push((times[i] - times[i - 1]) / 1000);
+    const gapThrMs = gapThresholdMs(median(steps));
+    out.push({ key, count: times.length, firstT: times[0], lastT: times[times.length - 1], gaps: gapsOf(times, gapThrMs), gapThrMs });
   }
-  return gaps;
+  return out;
 }
 
 /** Pausas a partir dos eventos do temporizador (stop → start seguinte). */
@@ -162,7 +169,9 @@ export function analyzeFit(bytes: Uint8Array, fileName: string, sha256: string):
   // remove timestamps duplicados mantendo o primeiro
   const dedup: Sample[] = [];
   for (const r of records) if (!dedup.length || dedup[dedup.length - 1].t !== r.t) dedup.push(r);
+  // Só amostras com medições contam como dados: registros só com horário não antecipam a cobertura (RF-01).
   const useful = dedup.filter((r) => isUsefulSample(r));
+  const emptyRecordCount = dedup.length - useful.length;
   if (useful.length === 0) {
     return { error: { kind: 'no-data', message: t('O FIT foi lido, mas não tem registros com medições utilizáveis.') } };
   }
@@ -177,20 +186,21 @@ export function analyzeFit(bytes: Uint8Array, fileName: string, sha256: string):
   }
   timerEvents.sort((a, b) => a.t - b.t);
 
-  const sessionStart = ms(session.startTime) ?? dedup[0].t;
-  const elapsedS = num(session.totalElapsedTime) ?? (dedup[dedup.length - 1].t - sessionStart) / 1000;
+  const sessionStart = ms(session.startTime) ?? useful[0].t;
+  const elapsedS = num(session.totalElapsedTime) ?? (useful[useful.length - 1].t - sessionStart) / 1000;
   const sessionEnd = sessionStart + elapsedS * 1000;
-  const firstRec = dedup[0].t, lastRec = dedup[dedup.length - 1].t;
-  const periodStart = Math.max(sessionStart, firstRec);
-  const periodEnd = Math.min(Math.max(sessionEnd, lastRec), lastRec + 1000);
+  const firstUseful = useful[0].t, lastUseful = useful[useful.length - 1].t;
+  const periodStart = firstUseful;
+  const periodEnd = Math.min(Math.max(sessionEnd, lastUseful), lastUseful + 1000);
 
   const intervals: number[] = [];
-  for (let i = 1; i < dedup.length; i++) intervals.push((dedup[i].t - dedup[i - 1].t) / 1000);
+  for (let i = 1; i < useful.length; i++) intervals.push((useful[i].t - useful[i - 1].t) / 1000);
   const medianIntervalS = median(intervals);
 
   const warnings: string[] = [];
   if (timerEvents.length === 0) warnings.push(t('O FIT não tem eventos de temporizador. O tempo ativo de cada trecho não poderá ser reconstruído e ficará fora dos arquivos gerados.'));
-  if (firstRec - sessionStart > 2000) warnings.push(t('Os registros começam {s} s depois do início da sessão.', { s: Math.round((firstRec - sessionStart) / 1000) }));
+  if (firstUseful - sessionStart > 2000) warnings.push(t('As medições começam {s} s depois do início da sessão.', { s: Math.round((firstUseful - sessionStart) / 1000) }));
+  if (emptyRecordCount > 0) warnings.push(t('{n} registro(s) só com horário, sem medições, foram ignorados. Eles não contam como dados disponíveis.', { n: emptyRecordCount }));
   if (unknownFieldCount > 0 || developerFieldCount > 0) warnings.push(t('O FIT tem campos adicionais não reconhecidos. Eles não entram nos arquivos gerados e aparecem no relatório.'));
 
   const act = m.activityMesgs?.[0];
@@ -210,12 +220,13 @@ export function analyzeFit(bytes: Uint8Array, fileName: string, sha256: string):
       timerS: num(session.totalTimerTime),
       totalDistanceM: num(session.totalDistance),
       periodStart, periodEnd,
-      records: dedup,
+      records: useful,
+      emptyRecordCount,
       timerEvents,
       pauses: pausesFromTimer(timerEvents, sessionEnd),
-      gaps: findGaps(dedup, medianIntervalS),
+      gaps: findGaps(useful, medianIntervalS),
       medianIntervalS,
-      indicators: indicatorStats(dedup),
+      indicators: indicatorStats(useful),
       lapCount: (m.lapMesgs ?? []).length,
       localOffsetMin,
       omittedRecordFields: [...omitted].sort(),

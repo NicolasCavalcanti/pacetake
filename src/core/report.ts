@@ -56,10 +56,14 @@ export function buildReport(act: Activity, dest: DestinationId, clips: ReportCli
     if (!r) { L.push('  ' + t('Não gerado.')); continue; }
     const w = r.coverage.window;
     L.push('  ' + t('Janela na atividade: {from} a {to} (fim exclusivo)', { from: fmtInstant(w.start, c.timeZone), to: fmtInstant(w.end, c.timeZone) }));
-    const cov = r.coverage.status === 'full' ? t('completa') : r.coverage.status === 'partial' ? t('parcial — dados de {from} a {to} do vídeo', { from: fmtDur(r.coverage.coveredFromS), to: fmtDur(r.coverage.coveredToS) }) : t('sem sobreposição');
+    const cov = r.coverage.status === 'full' ? t('completa') : r.coverage.status === 'partial' ? t('parcial — dados de {from} a {to} do vídeo', { from: fmtDur(r.coverage.coveredFromS), to: fmtDur(r.coverage.coveredToS) })
+      : r.coverage.noneReason === 'nodata' ? t('sem medições no trecho') : t('sem sobreposição');
     L.push('  ' + t('Cobertura: {cov}', { cov }));
-    if (r.coverage.pausesInside.length) L.push('  ' + t('Pausas no trecho: {list}', { list: r.coverage.pausesInside.map((p) => `${fmtDur(p.fromS)}–${fmtDur(p.toS)}`).join(', ') }));
-    if (r.coverage.gapsInside.length) L.push('  ' + t('Intervalos sem amostras: {list}', { list: r.coverage.gapsInside.map((p) => `${fmtDur(p.fromS)}–${fmtDur(p.toS)}`).join(', ') }));
+    const spans = (list: { fromS: number; toS: number }[]) => list.map((p) => `${fmtDur(p.fromS)}–${fmtDur(p.toS)}`).join(', ');
+    if (r.coverage.pausesInside.length) L.push('  ' + t('Pausas no trecho: {list}', { list: spans(r.coverage.pausesInside) }));
+    if (r.coverage.gapsInside.length) L.push('  ' + t('Intervalos sem amostras: {list}', { list: spans(r.coverage.gapsInside) }));
+    for (const i of r.coverage.indicators.filter((x) => x.missing.length)) L.push('  ' + t('{indicator} sem dados em: {list}', { indicator: t(INDICATOR_LABEL[i.key]), list: spans(i.missing) }));
+    if (r.coverage.absent.length) L.push('  ' + t('Sem nenhum dado neste clipe: {list}', { list: r.coverage.absent.map((k) => t(INDICATOR_LABEL[k])).join(', ') }));
     L.push('  ' + t('Indicadores no arquivo: {list}', { list: r.fieldsUsed.map((k) => t(INDICATOR_LABEL[k])).join(', ') || t('nenhum') }));
     const dist = r.distanceMode === 'relativa' ? t('relativa ao trecho (começa em 0; total {m} m)', { m: (r.distanceTotalM ?? 0).toFixed(0) })
       : r.distanceMode === 'omitida' ? t('omitida (queda ou reinício não interpretado)') : t('ausente');
