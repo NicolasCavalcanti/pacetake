@@ -50,11 +50,11 @@ const BASE = ORIGIN + PREFIX;
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 
-/** Sem rolagem lateral, nada cortado e botões com 44 px. */
+/** Sem rolagem lateral, nada cortado, botões com 44 px e nenhuma palavra partida no meio. */
 async function layout(page, where) {
   const r = await page.evaluate(() => {
     const W = innerWidth;
-    const out = { overflow: document.documentElement.scrollWidth - W, cut: [], small: [] };
+    const out = { overflow: document.documentElement.scrollWidth - W, cut: [], small: [], broken: [] };
     for (const el of document.querySelectorAll('h1, h2, h3, p, li, a, .btn, td, th, dt, dd, figure')) {
       const s = getComputedStyle(el);
       if (s.display === 'none' || s.visibility === 'hidden' || el.closest('.sr-only, .table-wrap, svg')) continue;
@@ -67,11 +67,27 @@ async function layout(page, where) {
       const b = el.getBoundingClientRect();
       if (b.width && (b.height < 43.5 || b.width < 43.5)) out.small.push(`"${(el.textContent || '').trim().slice(0, 20)}" ${Math.round(b.width)}×${Math.round(b.height)}`);
     }
+    // palavra comum partida no meio por falta de espaço (ex.: "Atividad/e"); nomes de arquivo e códigos podem quebrar
+    for (const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); w.nextNode();) {
+      const n = w.currentNode;
+      const el = n.parentElement;
+      if (!el || el.closest('script, style, code, svg, .sr-only')) continue;
+      const s = getComputedStyle(el);
+      if (s.display === 'none' || s.visibility === 'hidden' || s.overflowWrap === 'anywhere' || s.wordBreak === 'break-all') continue;
+      for (const m of n.textContent.matchAll(/\p{L}{4,}/gu)) {
+        const range = document.createRange();
+        range.setStart(n, m.index);
+        range.setEnd(n, m.index + m[0].length);
+        const rects = [...range.getClientRects()].filter((x) => x.width > 0);
+        if (rects.length > 1 && Math.abs(rects[0].top - rects[rects.length - 1].top) > 2) out.broken.push(m[0]);
+      }
+    }
     return out;
   });
   must(r.overflow <= 0, `${where}: rolagem lateral de ${r.overflow} px`);
   must(r.cut.length === 0, `${where}: cortado ${r.cut.slice(0, 5).join('; ')}`);
   must(r.small.length === 0, `${where}: alvo pequeno ${r.small.join('; ')}`);
+  must(r.broken.length === 0, `${where}: palavra partida ${r.broken.join(', ')}`);
 }
 
 const pages = new Set([BASE, BASE + 'en/', BASE + 'es/']);

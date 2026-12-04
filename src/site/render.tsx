@@ -305,11 +305,8 @@ function BlockView({ c, b }: { c: Ctx; b: Block }) {
   if ('ul' in b) return <ul>{b.ul.map((x, i) => <li key={i}>{md(x)}</li>)}</ul>;
   if ('ol' in b) return <ol>{b.ol.map((x, i) => <li key={i}>{md(x)}</li>)}</ol>;
   if ('importSteps' in b) return <ol>{destinationById(b.importSteps).importSteps.map((s) => <li key={s}><Md text={t(s)} href={h.href} /></li>)}</ol>;
-  if ('notes' in b) {
-    const d = destinationById(b.notes);
-    const e = COMPAT.find((x) => x.destination === b.notes)!;
-    return <ul>{[...d.notes, ...(e.workaround ? [e.workaround] : [])].map((s) => <li key={s}><Md text={t(s)} href={h.href} /></li>)}</ul>;
-  }
+  // as observações do destino, as mesmas do app (a alternativa da matriz repetiria a primeira delas)
+  if ('notes' in b) return <ul>{destinationById(b.notes).notes.map((s) => <li key={s}><Md text={t(s)} href={h.href} /></li>)}</ul>;
   if ('compat' in b) return <CompatBox c={c} dest={b.compat} />;
   if ('figure' in b) {
     return (

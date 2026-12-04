@@ -246,6 +246,16 @@ describe('site público', () => {
     expect(pt).toContain('0.2.0');
   });
 
+  it('os guias dos editores trazem as observações do app, sem repetir a alternativa da matriz', () => {
+    for (const g of GUIDES.filter((x) => x.dest)) {
+      const html = visibleText(plain.read(`guias/${g.slug.pt}/index.html`));
+      const e = COMPAT.find((x) => x.destination === g.dest)!;
+      if (e.workaround) expect(html, g.id).not.toContain(e.workaround);
+      const items = [...plain.read(`guias/${g.slug.pt}/index.html`).matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => m[1]);
+      expect(new Set(items).size, g.id).toBe(items.length);
+    }
+  });
+
   it('o guia do horário usa a captura do Insta360 copiada para o site', () => {
     const html = plain.read('guias/horario-original-do-video/index.html');
     const img = html.match(/href="(\.\.\/\.\.\/assets\/insta360-informacoes-do-arquivo\.[0-9a-f]{10}\.jpg)"/);

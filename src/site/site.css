@@ -88,9 +88,10 @@ main:focus { outline: none; }
 .cta-block.final { justify-items: center; text-align: center; }
 .hero-fig { margin: 0; display: grid; gap: 12px; background: var(--ink); color: #F7F9FC; border-radius: 24px; padding: 28px 24px; }
 .hero-fig figcaption { color: #A9B8C8; }
-.tl { display: grid; gap: 14px; }
-.tl-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; align-items: center; }
-.tl-k { font-weight: 700; font-size: 14px; }
+/* rótulo na largura da palavra (Atividade, Activity, Actividad), trilha e eixo alinhados na mesma coluna */
+.tl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 14px 12px; align-items: center; }
+.tl-row { display: contents; }
+.tl-k { font-weight: 700; font-size: 14px; white-space: nowrap; }
 .tl-k.act { color: #7EA8FF; }
 .tl-k.vid { color: #BA9EFF; }
 .tl-track { position: relative; height: 34px; border-radius: 10px; background: #22313F; }
@@ -99,7 +100,7 @@ main:focus { outline: none; }
 .tl-clip.c1 { left: 0; width: 22%; }
 .tl-clip.c2 { left: 34%; width: 18%; }
 .tl-clip.c3 { left: 66%; width: 26%; }
-.tl-axis { display: flex; justify-content: space-between; margin-left: 96px; font-size: 13px; color: #A9B8C8; }
+.tl-axis { grid-column: 2; display: flex; justify-content: space-between; font-size: 13px; color: #A9B8C8; }
 
 .section { padding-top: 56px; display: grid; gap: 20px; }
 .section-lead { color: var(--text-2); max-width: 760px; }
@@ -171,8 +172,7 @@ tbody tr:last-child > * { border-bottom: 0; }
   .head-cta { display: none; }
   .lead { font-size: 17px; }
   .section { padding-top: 40px; }
-  .tl-row { grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
-  .tl-axis { margin-left: 72px; }
+  .tl { column-gap: 10px; }
   .cta-block .btn { width: 100%; }
   .hero-fig { padding: 20px 16px; }
 }

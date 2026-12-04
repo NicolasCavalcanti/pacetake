@@ -22,11 +22,11 @@ const L = (pt, lang, vars = {}) => {
 };
 const prefix = (s) => new RegExp('^' + s.split('{')[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 
-/** Sem rolagem lateral, nada cortado nas bordas e controles com pelo menos 44 × 44 px. */
+/** Sem rolagem lateral, nada cortado nas bordas, controles com pelo menos 44 × 44 px e nenhuma palavra partida. */
 async function layout(page, where) {
   const r = await page.evaluate(() => {
     const W = window.innerWidth;
-    const out = { overflow: document.documentElement.scrollWidth - W, cut: [], small: [] };
+    const out = { overflow: document.documentElement.scrollWidth - W, cut: [], small: [], broken: [] };
     const visible = (el) => {
       const s = getComputedStyle(el);
       if (s.visibility === 'hidden' || s.display === 'none') return false;
@@ -45,12 +45,28 @@ async function layout(page, where) {
       const isButton = el.matches('.btn, nav.steps button');
       if (b.height < 43.5 || (isButton && b.width < 43.5)) out.small.push(`${el.tagName.toLowerCase()} "${label(el)}" ${Math.round(b.width)}×${Math.round(b.height)}`);
     }
+    // palavra comum partida no meio por falta de espaço (ex.: "Atividad/e"); nomes de arquivo e códigos podem quebrar
+    for (const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); w.nextNode();) {
+      const n = w.currentNode;
+      const el = n.parentElement;
+      if (!el || el.closest('script, style, code, svg, .sr-only')) continue;
+      const s = getComputedStyle(el);
+      if (s.display === 'none' || s.visibility === 'hidden' || s.overflowWrap === 'anywhere' || s.wordBreak === 'break-all') continue;
+      for (const m of n.textContent.matchAll(/\p{L}{4,}/gu)) {
+        const range = document.createRange();
+        range.setStart(n, m.index);
+        range.setEnd(n, m.index + m[0].length);
+        const rects = [...range.getClientRects()].filter((x) => x.width > 0);
+        if (rects.length > 1 && Math.abs(rects[0].top - rects[rects.length - 1].top) > 2) out.broken.push(m[0]);
+      }
+    }
     return out;
   });
   const bad = [];
   if (r.overflow > 0) bad.push(`rolagem lateral de ${r.overflow} px`);
   if (r.cut.length) bad.push(`cortado: ${r.cut.join('; ')}`);
   if (r.small.length) bad.push(`alvo menor que 44 px: ${r.small.join('; ')}`);
+  if (r.broken.length) bad.push(`palavra partida no meio: ${[...new Set(r.broken)].join(', ')}`);
   if (bad.length) throw new Error(`Falhou (${where}): ${bad.join(' | ')}`);
 }
 
