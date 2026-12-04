@@ -4,7 +4,7 @@ import { SPORT_LABEL } from '../core/fit';
 import { COMMON_ZONES, fmtDateBR, fmtTimeHMS, parseDateBR, parseTimeHMS, zoneForOffset, zoneLabel, type StartSource } from '../core/startTime';
 import { INDICATOR_LABEL, type DestinationId } from '../core/types';
 import { fmtDur, fmtInstant, fmtOffset, listTimeZones, parseDur, resolveLocal, tzOffsetMinutes } from '../core/time';
-import { NeedsPanel, Notice, Pill, StatusPill } from './common';
+import { FootageNotice, NeedsPanel, Notice, Pill, StatusPill } from './common';
 import { TimeHelp } from './TimeHelp';
 import { isGalleryPickerName, parseCameraName, wallFromOriginalName } from '../core/naming';
 import { destinationMismatch, isTimed, originLabel, type Clip } from './model';
@@ -114,16 +114,6 @@ export function StepDiagnosis(props: StepCtx & { onFit: (f: File) => void }) {
         </div>
 
         <div className="stack side-main">
-          <div className="card stack-sm" id="sec-footage">
-            <strong>{t('Os vídeos são os originais da câmera?')}</strong>
-            <p className="xs muted">{t('Filmagem original, em velocidade normal. Câmera lenta, timelapse e vídeos editados ou reexportados não são suportados.')}</p>
-            <div className="row" style={{ gap: 8 }}>
-              <button className="btn small" aria-pressed={p.footageOk === true} onClick={() => update((x) => ({ ...x, footageOk: true }))}>{t('Sim, originais')}</button>
-              <button className="btn small" aria-pressed={p.footageOk === false} onClick={() => update((x) => ({ ...x, footageOk: false }))}>{t('Não ou não sei')}</button>
-            </div>
-            {p.footageOk === false && <Notice tone="error" title={t('Este fluxo precisa da filmagem original.')}>{t('Selecione os arquivos copiados direto da câmera. Vídeos editados perdem a referência de horário.')}</Notice>}
-          </div>
-
           {onlyZone.length > 0 && (
             <div className="notice warn stack-sm" role="status">
               <strong>{onlyZone.length === 1 ? t('Falta só o fuso de 1 clipe.') : t('Falta só o fuso de {n} clipes.', { n: onlyZone.length })}</strong>
@@ -233,7 +223,7 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
         </div>
         {clip.meta?.ok && <span className="small muted num">{clip.meta.videoCodec?.toUpperCase()} {clip.meta.width ? `· ${clip.meta.width}×${clip.meta.height}` : ''} {clip.meta.fps ? `· ${t('{n} qps', { n: clip.meta.fps })}` : ''}</span>}
       </div>
-      {clip.signals.map((s) => <Notice key={s} tone="warn" title={t('Confira a gravação')}>{tx(s)}</Notice>)}
+      <FootageNotice clip={clip} onConfirm={() => updateClip(clip.id, (c) => ({ ...c, footageConfirmed: true }))} />
       {destinationMismatch(clip, p.destination) && <Notice tone="warn" title={t('Confira o destino')}>{destinationMismatch(clip, p.destination)}</Notice>}
       {clip.metaStatus === 'reading' && <Notice tone="info" title={t('Lendo metadados do vídeo…')} />}
 

@@ -4,7 +4,7 @@ import { destinationById } from '../core/destinations';
 import { activityWindow, sampleAt, samplesInWindow, type Coverage, type Span } from '../core/engine';
 import { fmtDelta, fmtDur, fmtSpan, fmtInstant, parseDur } from '../core/time';
 import { INDICATOR_LABEL, type Activity, type Interval } from '../core/types';
-import { Axis, NeedsPanel, Notice, Pill, StatusPill } from './common';
+import { Axis, FootageNotice, NeedsPanel, Notice, Pill, StatusPill } from './common';
 import { isTimed, type Clip } from './model';
 import { decimateMinMax, minMax, sparkPath } from './spark';
 import { fmtDec, t, tk, tx } from '../i18n';
@@ -350,7 +350,7 @@ function ClipSync({ p, update, updateClip, setStep, clip, cov }: StepCtx & { cli
           <p className="small">{clip.deltaOverride !== null ? t('Este clipe: {phrase}', { phrase: deltaPhrase(clip.deltaOverride) }) : t('Este clipe usa o ajuste global ({d}).', { d: fmtDelta(p.globalDelta) })}</p>
         </div>
       </details>
-      {clip.signals.map((s) => <Notice key={s} tone="warn" title={t('Confira a gravação')}>{tx(s)}</Notice>)}
+      <FootageNotice clip={clip} onConfirm={() => updateClip(clip.id, (c) => ({ ...c, footageConfirmed: true }))} />
     </div>
   );
 }

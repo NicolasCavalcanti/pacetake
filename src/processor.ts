@@ -1,5 +1,5 @@
 import { analyzeFit, sha256Hex } from './core/fit';
-import { deriveFit, type DeriveInput } from './core/engine';
+import { deriveFit, failedResult, type DeriveInput, type DeriveResult } from './core/engine';
 import type { Activity } from './core/types';
 import { setLang, t, type Lang } from './i18n';
 
@@ -26,7 +26,9 @@ export function createProcessor(post: Post, ownLang = false) {
         if (!activity) throw new Error(t('Atividade não carregada.'));
         for (let i = 0; i < msg.jobs.length; i++) {
           const { clipId, ...job } = msg.jobs[i];
-          const result = deriveFit({ ...job, activity });
+          // a falha de um clipe não derruba os outros (RF-06)
+          let result: DeriveResult;
+          try { result = deriveFit({ ...job, activity }); } catch (e) { result = failedResult((e as Error)?.message ?? String(e), activity, job.timing); }
           post({ type: 'derived', id: msg.id, clipId, index: i, total: msg.jobs.length, result }, result.bytes ? [result.bytes.buffer as ArrayBuffer] : []);
           await new Promise((r) => setTimeout(r, 0));
         }

@@ -36,14 +36,14 @@ describe('navegação: o diagnóstico abre com clipes pendentes', () => {
     expect(isBlocked(n)).toBe(true);
     expect(n[0]).toMatchObject({ key: 'videos', action: { run: { kind: 'videos' } } });
   });
-  it('sincronizar lista destino, FIT, filmagem original e o clipe sem horário, cada um com ação', () => {
+  it('sincronizar lista destino, FIT e o clipe sem horário, cada um com ação', () => {
     const n = needsFor(2, project({ clips: [clip()] }));
-    expect(n.filter((x) => x.blocking).map((x) => x.key)).toEqual(['dest', 'fit', 'footage', 'clip-c1']);
+    expect(n.filter((x) => x.blocking).map((x) => x.key)).toEqual(['dest', 'fit', 'clip-c1']);
     expect(n.find((x) => x.key === 'clip-c1')?.text).toBe('clipe_celular.mp4: falta data, horário, fuso e duração.');
     expect(n.every((x) => x.action || x.key === 'clip-more')).toBe(true);
   });
   it('um clipe pendente não bloqueia os outros (só fica fora da geração)', () => {
-    const p = project({ destination: 'mimo', activity: activity(), footageOk: true, clips: [timed({ id: 'ok', name: 'DJI.MP4' }), clip()] });
+    const p = project({ destination: 'mimo', activity: activity(), clips: [timed({ id: 'ok', name: 'DJI.MP4' }), clip()] });
     const n = needsFor(2, p);
     expect(isBlocked(n)).toBe(false);
     expect(n.map((x) => x.text)).toEqual(['clipe_celular.mp4: falta data, horário, fuso e duração. Fica fora da geração por enquanto.']);
@@ -52,7 +52,7 @@ describe('navegação: o diagnóstico abre com clipes pendentes', () => {
 });
 
 describe('horário digitado vale ao continuar', () => {
-  const base = () => project({ destination: 'mimo', activity: activity(), footageOk: true, clips: [clip()] });
+  const base = () => project({ destination: 'mimo', activity: activity(), clips: [clip()] });
   const draft = (p: Project, v: { date: string; time: string; tz: string; dur: string }): Drafts => ({ c1: { ...initialDraft(p.clips[0]), ...v } });
 
   it('rascunho completo e válido libera a sincronização e é aplicado ao sair', () => {
@@ -79,7 +79,7 @@ describe('horário digitado vale ao continuar', () => {
     expect(leaveDiagnosis(p, d).p).toBe(p);
   });
   it('edição sem alteração é encerrada ao sair e o clipe volta a contar', () => {
-    const p = project({ destination: 'mimo', activity: activity(), footageOk: true, clips: [timed({ editing: true })] });
+    const p = project({ destination: 'mimo', activity: activity(), clips: [timed({ editing: true })] });
     expect(isBlocked(needsFor(2, p))).toBe(false);
     expect(leaveDiagnosis(p, {}).p.clips[0].editing).toBe(false);
   });
@@ -87,7 +87,7 @@ describe('horário digitado vale ao continuar', () => {
 
 describe('resultado: cobertura parcial pede autorização com um botão', () => {
   it('único clipe com início sem dados bloqueia e oferece gerar com os dados disponíveis', () => {
-    const p = project({ destination: 'mimo', activity: activity(), footageOk: true, clips: [timed({ confirmed: { startMs: T0 - 3000, timeZone: 'America/Sao_Paulo', source: 'x', fields: { date: 'auto', time: 'auto', tz: 'manual' } }, durationS: 1821 })] });
+    const p = project({ destination: 'mimo', activity: activity(), clips: [timed({ confirmed: { startMs: T0 - 3000, timeZone: 'America/Sao_Paulo', source: 'x', fields: { date: 'auto', time: 'auto', tz: 'manual' } }, durationS: 1821 })] });
     const n = needsFor(3, p);
     expect(n).toHaveLength(1);
     expect(n[0]).toMatchObject({ blocking: true, text: 'clipe_celular.mp4: os primeiros 3 s estão sem dados.', action: { run: { kind: 'partial', clipId: 'c1' } } });
@@ -95,7 +95,7 @@ describe('resultado: cobertura parcial pede autorização com um botão', () => 
     expect(isBlocked(needsFor(3, ok))).toBe(false);
   });
   it('clipe fora da atividade oferece revisar o horário', () => {
-    const p = project({ destination: 'mimo', activity: activity(), footageOk: true, clips: [timed({ confirmed: { startMs: T0 + 86400000, timeZone: 'America/Sao_Paulo', source: 'x', fields: { date: 'auto', time: 'auto', tz: 'auto' } } })] });
+    const p = project({ destination: 'mimo', activity: activity(), clips: [timed({ confirmed: { startMs: T0 + 86400000, timeZone: 'America/Sao_Paulo', source: 'x', fields: { date: 'auto', time: 'auto', tz: 'auto' } } })] });
     expect(needsFor(3, p)[0]).toMatchObject({ blocking: true, action: { run: { kind: 'revise', clipId: 'c1' } } });
   });
 });

@@ -5,7 +5,7 @@ const S = process.env.SAMPLES_DIR || '/tmp/samples';
 const OUT = process.env.SHOTS || '/tmp/shots';
 mkdirSync(OUT, { recursive: true });
 const theme = process.env.THEME || 'light';
-const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const ctx = await browser.newContext({ locale: process.env.LOCALE || 'pt-BR', timezoneId: 'America/Sao_Paulo', viewport: { width: 1280, height: 1000 }, colorScheme: theme, acceptDownloads: true });
 const page = await ctx.newPage();
 const errors = [];
@@ -37,9 +37,11 @@ await must(page.evaluate(() => document.activeElement?.id === 'dest-select'), 'f
 await page.selectOption('#dest-select', 'mimo');
 await page.locator('#sec-activity input[type=file]').setInputFiles(`${S}/Zepp20261128114129.fit`);
 await page.waitForSelector('#sec-activity >> text=Zepp20261128114129.fit');
-await needs.getByRole('button', { name: 'Sim, originais' }).click();
 // o horário lido fica editável; trocar e depois aplicar o fuso em lote mantém o que foi digitado
 await page.locator('.clip-item', { hasText: 'DJI_20261128121500_0002' }).click();
+// filmagem original por clipe (RF-05): só o clipe gravado a 120 qps mostra o aviso, e nenhuma pergunta vale para todos
+await must(page.locator('#clip-editor').innerText().then((t) => t.includes('Confira se este é o arquivo original da câmera.') && t.includes('Gravação a 120 qps')), 'aviso de câmera lenta no clipe a 120 qps');
+await must(page.getByText('Os vídeos são os originais da câmera?').count().then((n) => n === 0), 'sem pergunta global de filmagem');
 await page.getByPlaceholder(/HH:MM:SS/).fill('121505');
 // só o fuso falta nos clipes DJI (metadado = nome do arquivo)
 await page.getByRole('button', { name: /Usar o fuso registrado na atividade/ }).first().click();
@@ -55,6 +57,7 @@ await page.locator('#clip-editor').getByRole('button', { name: /Usar o fuso regi
 await page.getByRole('button', { name: 'Aplicar horário' }).click();
 // clipe já resolvido: o dia continua editável
 await page.locator('.clip-item', { hasText: 'DJI_20261128114126_0001' }).click();
+await must(page.locator('#clip-editor').innerText().then((t) => !t.includes('Confira se este é o arquivo original')), 'sem aviso de filmagem no clipe sem sinais');
 await page.getByRole('button', { name: 'Alterar data ou horário' }).click();
 await must(page.getByPlaceholder('DD/MM/AAAA').inputValue().then((v) => v === '28/11/2026'), 'dia editável no clipe resolvido');
 await page.getByRole('button', { name: 'Cancelar' }).click();
@@ -86,9 +89,13 @@ await shot('3-sincronizacao');
 console.log('sincronização, pendências:', await needs.innerText().catch(() => '(nenhuma)'));
 // autoriza o parcial pela lista
 await needs.getByRole('button', { name: 'Gerar com os dados disponíveis' }).first().click();
+// o clipe a 120 qps fica fora da geração até a pessoa confirmar que é o original
+await must(needs.innerText().then((t) => /0002\S*: tem sinais de vídeo editado ou com velocidade alterada\. Fica fora da geração se não confirmar\./.test(t)), 'pendência de filmagem só do clipe a 120 qps');
+await needs.getByRole('button', { name: 'É o arquivo original' }).click();
+await must(needs.innerText().catch(() => '').then((t) => !t.includes('tem sinais de vídeo editado')), 'confirmação registrada');
 await page.getByRole('button', { name: 'Revisar e gerar' }).click();
 await page.getByRole('button', { name: /^Gerar .*FIT/ }).click();
-await page.waitForSelector('text=Arquivo FIT gerado e validado.');
+await page.waitForSelector('text=FIT gerado, com a estrutura validada.');
 await page.waitForTimeout(500);
 await shot('4-resultado');
 const dl = page.waitForEvent('download');
@@ -102,7 +109,7 @@ console.log('fit', d2.suggestedFilename());
 // Insta360 App: FIT com GPX alternativo, ambos no ZIP
 await page.locator('.page-head select').selectOption('insta360-app');
 await page.getByRole('button', { name: /^Gerar (novamente|.*FIT)/ }).click();
-await page.waitForSelector('text=Arquivo FIT gerado e validado, com GPX alternativo.');
+await page.waitForSelector('text=FIT gerado, com a estrutura validada, e GPX alternativo.');
 const dl3 = page.waitForEvent('download');
 await page.getByRole('button', { name: 'Baixar GPX (alternativa)' }).first().click();
 const d3 = await dl3; await d3.saveAs(`${OUT}/${d3.suggestedFilename()}`);
@@ -117,6 +124,11 @@ await must(Promise.resolve(names.some((n) => n.endsWith('.gpx')) && names.filter
 await must(page.getByText('Se o app recusar o .fit, repita o passo anterior com o .gpx').count().then((n) => n === 1), 'instrução do GPX no passo a passo');
 await shot('5-resultado-insta360');
 console.log('statuses', await page.locator('.pill').allInnerTexts());
+// sucesso sem prometer importação (RF-06): cada FIT gerado fica como "falta testar" até a pessoa responder
+await must(page.getByText('Falta testar no Insta360 App').count().then((n) => n >= 1), 'importação ainda não confirmada');
 console.log('errors', errors);
 console.log('external requests', requests);
+// RNF-01: nada sai do navegador e a página não registra erros
+await must(Promise.resolve(requests.length === 0), 'nenhuma requisição externa');
+await must(Promise.resolve(errors.length === 0), 'sem erros na página');
 await browser.close();

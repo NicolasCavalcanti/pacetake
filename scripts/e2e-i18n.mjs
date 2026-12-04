@@ -6,7 +6,7 @@ const S = process.env.SAMPLES_DIR || '/tmp/samples';
 const OUT = process.env.SHOTS || '/tmp/shots';
 mkdirSync(OUT, { recursive: true });
 const URL = 'file://' + process.cwd() + '/dist-single/index.html';
-const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const must = async (cond, msg) => { if (!(await cond)) throw new Error('Falhou: ' + msg); };
 
 // Palavras que só existem em português (as que coincidem com inglês ou espanhol ficam de fora).
@@ -69,7 +69,6 @@ await page.selectOption('#lang', 'en');
 
 await page.getByRole('button', { name: 'View diagnosis' }).click();
 await page.getByRole('heading', { name: 'Check the start times.' }).waitFor();
-await page.getByRole('button', { name: 'Yes, originals' }).first().click();
 await page.getByRole('button', { name: /Use the time zone recorded in the activity/ }).first().click();
 await page.getByRole('button', { name: 'Apply', exact: true }).click();
 // cópia da galeria: motivo guardado em inglês; em espanhol, retraduzido
@@ -103,9 +102,10 @@ await page.getByRole('heading', { name: 'Put the data at the right time.' }).wai
 await noLeaks(page, 'en', 'sincronização');
 await shot('en-3-sync');
 await needs.getByRole('button', { name: 'Generate with the available data' }).first().click();
+await needs.getByRole('button', { name: 'It is the original file' }).click();
 await page.getByRole('button', { name: 'Review and generate' }).click();
 await page.getByRole('button', { name: /^Generate .*FIT/ }).click();
-await page.waitForSelector('text=FIT file generated and validated, with an alternative GPX.');
+await page.waitForSelector('text=FIT generated, with its structure validated, and an alternative GPX.');
 await page.waitForTimeout(400);
 for (const d of await page.locator('.result-row details').all()) await d.evaluate((el) => { el.open = true; });
 await noLeaks(page, 'en', 'resultado');
@@ -153,4 +153,5 @@ await must(Promise.resolve(!overflow), 'sem rolagem lateral no celular');
 await mob.close();
 
 console.log('errors', errors);
+await must(Promise.resolve(errors.length === 0), 'sem erros na página');
 await browser.close();

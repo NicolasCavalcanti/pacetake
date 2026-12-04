@@ -1,12 +1,12 @@
 // Celular: um clipe que só precisa do fuso e começa 3 s antes da atividade.
-// Testa avançar pela lista do que falta: Informar, Sim, originais e Gerar com os dados disponíveis.
+// Testa avançar pela lista do que falta: Informar e Gerar com os dados disponíveis. Sem sinais de edição, nenhuma pergunta sobre a filmagem.
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 const S = process.env.SAMPLES_DIR || '/tmp/samples';
 const OUT = process.env.SHOTS || '/tmp/shots';
 mkdirSync(OUT, { recursive: true });
 const theme = process.env.THEME || 'light';
-const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const ctx = await browser.newContext({ locale: process.env.LOCALE || 'pt-BR', timezoneId: 'America/Sao_Paulo', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: theme, acceptDownloads: true });
 const page = await ctx.newPage();
 const errors = [];
@@ -34,7 +34,8 @@ console.log('pendências:', await needs.innerText());
 await needs.getByRole('button', { name: 'Informar' }).click();
 await page.waitForTimeout(600);
 await page.locator('#clip-editor').getByRole('button', { name: /Usar o fuso registrado na atividade/ }).click();
-await needs.getByRole('button', { name: 'Sim, originais' }).click();
+await must(page.getByRole('button', { name: 'É o arquivo original' }).count().then((n) => n === 0), 'sem pergunta de filmagem para clipe sem sinais');
+await page.getByRole('button', { name: 'Sincronizar' }).click();
 await page.getByRole('heading', { name: 'Coloque os dados no tempo certo.' }).waitFor();
 await shot('3-sincronizacao');
 await page.getByRole('button', { name: 'Revisar e gerar' }).click();
@@ -44,7 +45,7 @@ console.log('pendências:', await needs.innerText());
 await needs.getByRole('button', { name: 'Gerar com os dados disponíveis' }).click();
 await page.getByRole('heading', { name: 'Gere os arquivos FIT.' }).waitFor();
 await page.getByRole('button', { name: /^Gerar .*FIT/ }).click();
-await page.waitForSelector('text=Arquivo FIT gerado e validado.');
+await page.waitForSelector('text=FIT gerado, com a estrutura validada.');
 await shot('4-resultado');
 const dl = page.waitForEvent('download');
 await page.getByRole('button', { name: 'Baixar FIT' }).first().click();
@@ -52,4 +53,5 @@ const d = await dl; await d.saveAs(`${OUT}/${d.suggestedFilename()}`);
 console.log('fit', d.suggestedFilename());
 await must(Promise.resolve(d.suggestedFilename().includes('parcial')), 'arquivo parcial');
 console.log('errors', errors);
+await must(Promise.resolve(errors.length === 0), 'sem erros na página');
 await browser.close();

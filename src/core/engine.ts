@@ -225,6 +225,8 @@ export interface Check { id: string; label: string; ok: boolean; detail?: string
 
 export interface DeriveResult {
   ok: boolean;
+  /** falha inesperada na geração deste clipe (os demais seguem) */
+  failed?: boolean;
   blockedReason?: string;
   bytes?: Uint8Array;
   fileName?: string;
@@ -411,6 +413,17 @@ export function deriveFit(inp: DeriveInput): DeriveResult {
     if (g) result.gpx = { xml: g.xml, fileName: derivedFileName(inp.clipName, inp.destination, partial, 'gpx'), pointCount: g.pointCount, fields: g.fields };
   }
   return result;
+}
+
+/** Resultado de um clipe cuja geração falhou de forma inesperada: o motivo fica registrado e os demais clipes seguem (RF-06). */
+export function failedResult(message: string, act: Activity | null, timing: ClipTiming | undefined): DeriveResult {
+  let coverage: Coverage;
+  try { coverage = computeCoverage(act!, timing!); } catch {
+    coverage = { status: 'none', window: { start: 0, end: 0 }, sampleCount: 0, usefulCount: 0, leadMissingS: 0, trailMissingS: 0, coveredFromS: 0, coveredToS: 0,
+      firstSampleS: 0, lastSampleS: 0, maxStepS: 0, gapsInside: [], pausesInside: [], indicators: [], absent: [], timer: { known: false, activeAtStart: true, events: [] } };
+  }
+  return { ok: false, failed: true, blockedReason: t('Falha inesperada ao gerar este clipe: {msg}', { msg: message }), coverage, recordCount: 0,
+    distanceMode: 'ausente', omittedFields: [], fieldsUsed: [], checks: [], outStart: 0, outEnd: 0 };
 }
 
 /** Reabre o FIT gerado e confere integridade binária e invariantes semânticos (RF10/RN11). */

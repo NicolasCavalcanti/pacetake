@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { localTimeIssue, MAX_CLIPS, missingWords, type StepCtx } from './project';
 import { TimeHelp } from './TimeHelp';
 import { DESTINATIONS } from '../core/destinations';
+import { COMPAT_LABEL, COMPAT_TONE, compatOf } from '../core/compat';
 import { SPORT_LABEL } from '../core/fit';
 import { fmtDur, fmtInstant, fmtOffset, tzOffsetMinutes, listTimeZones, parseDur, parseInputWall, resolveLocal, type WallClock } from '../core/time';
 import { NeedsPanel, Notice, Pill, StatusPill } from './common';
@@ -113,6 +114,7 @@ export function StepFiles(props: Props) {
               onClick={() => update((x) => ({ ...x, destination: d.id }))}>
               <span className="row between"><span className="t">{d.label}</span><Pill tone="neutral">{t(d.platform)}</Pill></span>
               <span className="small muted">{t(d.summary)}</span>
+              <span className="xs"><Pill tone={COMPAT_TONE[compatOf(d.id).status]}>{t(COMPAT_LABEL[compatOf(d.id).status])}</Pill> <span className="muted">{t('importação real no editor')}</span></span>
             </button>
           ))}
         </div>
@@ -148,6 +150,7 @@ export function StepFiles(props: Props) {
           <h3 id="vid-h"><span className="kind video">{t('Clipes de vídeo')}</span></h3>
           <Drop options={[{ id: 'vid-in', label: t('Escolher vídeos'), accept: 'video/*', primary: true }, { id: 'vid-any', label: t('Gerenciador de arquivos (INSV, LRV, LRF)') }]} multiple title={t('Arraste os vídeos originais')}
             hint={t('MP4 (DJI, Insta360 plano) ou INSV (Insta360 360°). Até {max} gravações. O app lê só os metadados.', { max: MAX_CLIPS })} onFiles={props.onVideos} />
+          <p className="xs muted">{t('Use os vídeos originais da câmera, em velocidade normal. O PaceTake procura sinais de edição nos metadados e avisa quando encontra, mas não consegue comprovar que um vídeo é original.')}</p>
           <p className="xs muted" id="android-gallery-tip">
             {t('No Android, a galeria entrega o vídeo com um número no lugar do nome original (por exemplo, 1000263193.mp4), e a data e a hora com segundos que estão no nome se perdem. Prefira o gerenciador de arquivos. Se usar a galeria, cole o nome original do arquivo no Diagnóstico.')}
           </p>

@@ -58,13 +58,45 @@ export interface Clip {
   allowPartial: boolean;
   result?: DeriveResult;
   resultKey?: string;
-  feedback?: { worked: boolean; reason?: string; appVersion?: string; os?: string };
+  /** retorno da pessoa sobre a importação no editor, preso à versão do arquivo (key = resultKey da geração) */
+  feedback?: Feedback;
+  /** sinais técnicos de vídeo editado, exportado ou com velocidade alterada (RF-05) */
   signals: string[];
+  /** a pessoa confirmou que este arquivo é a filmagem original, apesar dos sinais; nunca é herdado por outro arquivo */
+  footageConfirmed?: boolean;
 }
+
+export type FeedbackAnswer = 'worked' | 'failed' | 'untested';
+/** Categorias de falha informadas pela pessoa (ids estáveis, para o relatório e para métricas opcionais). */
+export const FEEDBACK_REASONS = [
+  { id: 'time', label: tk('Dados fora do tempo') },
+  { id: 'rejected', label: tk('Arquivo não aceito') },
+  { id: 'indicators', label: tk('Indicadores faltando') },
+  { id: 'not-found', label: tk('Não encontrei o arquivo no celular') },
+  { id: 'other', label: tk('Outro') },
+] as const;
+export const reasonLabel = (id?: string) => FEEDBACK_REASONS.find((r) => r.id === id)?.label;
+export interface Feedback { answer: FeedbackAnswer; reason?: string; appVersion?: string; os?: string; key?: string }
+
+const REEXPORT_HINT = /(lavf|ffmpeg|handbrake|capcut|premiere|davinci|imovie|final cut|vn video|inshot|adobe|videoleap)/i;
+const EDITED_NAME = /(capcut|inshot|videoleap|quik|[_ -]edit(ed)?\b|export)/i;
+
+/** Sinais de que o arquivo não é a filmagem original (reexportação, câmera lenta, timelapse). Ausência de sinal não prova nada. */
+export function footageSignals(meta: Mp4Meta | undefined, name: string): string[] {
+  const out: string[] = [];
+  if (meta?.encoder && REEXPORT_HINT.test(meta.encoder)) out.push(t('O vídeo indica reexportação por "{encoder}". Use a filmagem original da câmera.', { encoder: meta.encoder }));
+  if (meta?.fps && meta.fps >= 100) out.push(t('Gravação a {fps} qps. Se for câmera lenta, o fluxo não é suportado.', { fps: Math.round(meta.fps) }));
+  if (meta?.fps && meta.fps > 0 && meta.fps < 10) out.push(t('Taxa de quadros muito baixa: pode ser timelapse, que não é suportado.'));
+  if (EDITED_NAME.test(name)) out.push(t('O nome do arquivo sugere uma versão editada ou exportada ({name}).', { name }));
+  return out;
+}
+
+/** Há sinais de risco e a pessoa ainda não confirmou que é o original? */
+export const footageAtRisk = (c: Clip) => c.signals.length > 0 && !c.footageConfirmed;
 
 export type ClipStatus =
   | 'lendo' | 'aguardando-horario' | 'precisa-revisao' | 'aguardando-duracao' | 'editando' | 'aguardando-atividade'
-  | 'sem-correspondencia' | 'cobertura-parcial' | 'pronto' | 'processando' | 'gerado' | 'erro-exportacao';
+  | 'sem-correspondencia' | 'filmagem-a-confirmar' | 'cobertura-parcial' | 'pronto' | 'processando' | 'gerado' | 'erro-exportacao';
 
 export const STATUS_LABEL: Record<ClipStatus, string> = {
   lendo: tk('Lendo metadados'),
@@ -74,16 +106,17 @@ export const STATUS_LABEL: Record<ClipStatus, string> = {
   editando: tk('Edição pendente'),
   'aguardando-atividade': tk('Aguardando atividade'),
   'sem-correspondencia': tk('Sem correspondência'),
+  'filmagem-a-confirmar': tk('Confira se é o original'),
   'cobertura-parcial': tk('Cobertura parcial'),
   pronto: tk('Pronto para gerar'),
   processando: tk('Processando'),
-  gerado: tk('Gerado e validado'),
+  gerado: tk('FIT validado'),
   'erro-exportacao': tk('Erro de exportação'),
 };
 
 export const STATUS_TONE: Record<ClipStatus, 'warn' | 'error' | 'info' | 'success'> = {
   lendo: 'info', 'aguardando-horario': 'warn', 'precisa-revisao': 'warn', 'aguardando-duracao': 'warn', editando: 'warn', 'aguardando-atividade': 'info',
-  'sem-correspondencia': 'error', 'cobertura-parcial': 'warn', pronto: 'info', processando: 'info', gerado: 'success', 'erro-exportacao': 'error',
+  'sem-correspondencia': 'error', 'filmagem-a-confirmar': 'warn', 'cobertura-parcial': 'warn', pronto: 'info', processando: 'info', gerado: 'success', 'erro-exportacao': 'error',
 };
 
 export const isTimed = (c: Clip) => !!c.confirmed && !!c.durationS && !c.editing;
@@ -94,10 +127,11 @@ export function clipStatus(c: Clip, cov: Coverage | null, processing: boolean, c
   if (c.editing) return 'editando';
   if (!c.confirmed) return c.pending?.review ? 'precisa-revisao' : 'aguardando-horario';
   if (!c.durationS) return 'aguardando-duracao';
-  if (c.result && c.resultKey === currentKey) return c.result.ok ? 'gerado' : c.result.coverage.status === 'none' ? 'sem-correspondencia' : 'erro-exportacao';
+  if (c.result && c.resultKey === currentKey) return c.result.ok ? 'gerado' : !c.result.failed && c.result.coverage.status === 'none' ? 'sem-correspondencia' : 'erro-exportacao';
   // horário resolvido; sem a atividade FIT ainda não há cobertura para calcular
   if (!cov) return 'aguardando-atividade';
   if (cov.status === 'none') return 'sem-correspondencia';
+  if (footageAtRisk(c)) return 'filmagem-a-confirmar';
   if (cov.status === 'partial') return c.allowPartial ? 'pronto' : 'cobertura-parcial';
   return 'pronto';
 }

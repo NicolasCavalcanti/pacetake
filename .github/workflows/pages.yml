@@ -1,22 +1,28 @@
-name: Publicar no GitHub Pages
+name: Testar e publicar
 
+# Toda alteração passa pelos testes (tipos, unidade e ponta a ponta no Chrome).
+# Só o main publica no GitHub Pages, e só se os testes passarem (RF-08, RNF-06).
 on:
   push:
-    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: testes-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  test:
+    name: Testes (tipos, unidade e ponta a ponta)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SAMPLES_DIR: ${{ runner.temp }}/samples
+      SHOTS: ${{ runner.temp }}/shots
+      CHROME_PATH: /usr/bin/google-chrome
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,15 +30,63 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
+      - name: Tipos
+        run: npx tsc -p . --noEmit
+      - name: Testes de unidade (motor, regras de horário, traduções)
+        run: npm test
+      - name: Build de arquivo único (usado nos testes ponta a ponta)
+        run: npm run build:single
+      - name: Arquivos de exemplo
+        run: npx vitest run scripts/make-samples.test.ts
+      - name: Ponta a ponta no computador
+        run: node scripts/e2e.mjs
+      - name: Ponta a ponta no celular
+        run: node scripts/e2e-mobile.mjs
+      - name: Ponta a ponta nos três idiomas
+        run: node scripts/e2e-i18n.mjs
+      - name: Capturas de tela da falha
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-e2e
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+          retention-days: 7
+
+  build:
+    name: Build do site
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+
   deploy:
+    name: Publicar no GitHub Pages
     needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

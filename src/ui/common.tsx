@@ -1,8 +1,8 @@
 import JSZip from 'jszip';
 import type { ReactNode } from 'react';
-import { STATUS_LABEL, STATUS_TONE, type ClipStatus } from './model';
+import { STATUS_LABEL, STATUS_TONE, type Clip, type ClipStatus } from './model';
 import type { Need, NeedAction } from './project';
-import { t } from '../i18n';
+import { t, tx } from '../i18n';
 
 export function Symbol({ size = 28, color = 'currentColor' }: { size?: number; color?: string }) {
   return (
@@ -51,6 +51,19 @@ export function Notice({ tone, title, children, action }: { tone: 'info' | 'warn
       {children && <div className="small">{children}</div>}
       {action && <div className="row" style={{ marginTop: 8 }}>{action}</div>}
     </div>
+  );
+}
+
+/** Sinais de vídeo editado ou com velocidade alterada, por clipe (RF-05). Sem sinais, nada aparece: isso não prova que é original. */
+export function FootageNotice({ clip, onConfirm }: { clip: Clip; onConfirm: () => void }) {
+  if (!clip.signals.length) return null;
+  const list = <ul className="plain">{clip.signals.map((s) => <li key={s}>{tx(s)}</li>)}</ul>;
+  if (clip.footageConfirmed) return <Notice tone="info" title={t('Você confirmou que este é o arquivo original da câmera.')}>{list}</Notice>;
+  return (
+    <Notice tone="warn" title={t('Confira se este é o arquivo original da câmera.')} action={<button className="btn small" onClick={onConfirm}>{t('É o arquivo original')}</button>}>
+      {list}
+      {t('Vídeo editado, exportado por outro app, em câmera lenta ou timelapse perde a referência de horário. Se for o caso, volte aos arquivos e troque pelo original.')}
+    </Notice>
   );
 }
 

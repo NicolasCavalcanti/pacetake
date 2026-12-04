@@ -12,7 +12,8 @@ it('gera amostras', () => {
   const naiveLocal = (h: number, m: number, s: number) => Date.UTC(2026, 10, 28, h, m, s);
   writeFileSync(`${dir}/DJI_20261128114126_0001_D.MP4`, makeMp4({ creationUtcMs: naiveLocal(11, 41, 26), durationS: 1821, codec: 'hvc1', mdatBytes: 4096, moovAtEnd: true }));
   writeFileSync(`${dir}/DJI_20261128114126_0001_D.LRF`, makeMp4({ creationUtcMs: naiveLocal(11, 41, 26), durationS: 1821, codec: 'avc1', mdatBytes: 1024 }));
-  writeFileSync(`${dir}/DJI_20261128121500_0002_D.MP4`, makeMp4({ creationUtcMs: naiveLocal(12, 15, 0), durationS: 600, codec: 'hvc1', mdatBytes: 4096 }));
+  // Gravado a 120 qps: sinal de câmera lenta, que pede confirmação só deste clipe (RF-05)
+  writeFileSync(`${dir}/DJI_20261128121500_0002_D.MP4`, makeMp4({ creationUtcMs: naiveLocal(12, 15, 0), durationS: 600, codec: 'hvc1', fps: 120, mdatBytes: 4096 }));
   // Insta360: INSV gravado em UTC, duas lentes + prévia
   const utc = (h: number, m: number, s: number) => Date.UTC(2026, 10, 28, h + 3, m, s);
   writeFileSync(`${dir}/VID_20261128_123000_00_003.insv`, makeMp4({ creationUtcMs: utc(12, 30, 0), durationS: 300, codec: 'hvc1', mdatBytes: 4096 }));

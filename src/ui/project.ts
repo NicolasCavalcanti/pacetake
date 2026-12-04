@@ -19,13 +19,12 @@ export interface Project {
   /** clipe selecionado no diagnóstico e na sincronização */
   focusClipId: string | null;
   globalDelta: number;
-  footageOk: boolean | null;
   companions: File[];
 }
 
 export const emptyProject = (): Project => ({
   destination: null, activity: null, fitError: null, fitLoading: false, clips: [],
-  timeZone: browserTimeZone(), focusClipId: null, globalDelta: 0, footageOk: null, companions: [],
+  timeZone: browserTimeZone(), focusClipId: null, globalDelta: 0, companions: [],
 });
 
 export const effectiveDelta = (p: Project, c: Clip) => c.deltaOverride ?? p.globalDelta;
@@ -235,7 +234,7 @@ export function leaveDiagnosis(p: Project, drafts: Drafts): { p: Project; drafts
 
 export type NeedAction =
   | { kind: 'dest' } | { kind: 'fit' } | { kind: 'videos' }
-  | { kind: 'footage-yes' } | { kind: 'footage-review' }
+  | { kind: 'footage-ok'; clipId: string }
   | { kind: 'clip'; clipId: string } | { kind: 'revise'; clipId: string } | { kind: 'partial'; clipId: string };
 
 export interface Need {
@@ -315,8 +314,6 @@ export function needsFor(target: number, p: Project, drafts: Drafts = {}): Need[
   const dn = destNeed(q, true, false); if (dn) out.push(dn);
   const an = activityNeed(q, true, false); if (an) out.push(an);
   if (q.clips.length === 0) out.push({ key: 'videos', blocking: true, text: t('Adicione ao menos um vídeo.'), action: { label: t('Adicionar vídeos'), run: { kind: 'videos' } } });
-  if (q.footageOk === null) out.push({ key: 'footage', blocking: true, text: t('Confirme que os vídeos são os originais da câmera.'), action: { label: t('Sim, originais'), run: { kind: 'footage-yes' } } });
-  if (q.footageOk === false) out.push({ key: 'footage', blocking: true, text: t('Este fluxo precisa da filmagem original da câmera.'), action: { label: t('Rever resposta'), run: { kind: 'footage-review' } } });
   const timed = q.clips.filter(isTimed);
   if (target === 2) {
     out.push(...untimedNeeds(q, drafts, timed.length === 0, timed.length ? t(' Fica fora da geração por enquanto.') : ''));
@@ -336,6 +333,9 @@ export function needsFor(target: number, p: Project, drafts: Drafts = {}): Need[
         : cov.leadMissingS > 0 ? t('os primeiros {span} estão sem dados', { span: fmtSpan(cov.leadMissingS) }) : t('os últimos {span} estão sem dados', { span: fmtSpan(cov.trailMissingS) });
       out.push({ key: `partial-${c.id}`, blocking: none, text: `${c.name}: ${gap}.${none ? '' : t(' Fica fora da geração se não autorizar.')}`,
         action: { label: t('Gerar com os dados disponíveis'), run: { kind: 'partial', clipId: c.id } } });
+    } else if (s === 'filmagem-a-confirmar') {
+      out.push({ key: `footage-${c.id}`, blocking: none, text: `${c.name}: ${t('tem sinais de vídeo editado ou com velocidade alterada.')}${none ? '' : t(' Fica fora da geração se não confirmar.')}`,
+        action: { label: t('É o arquivo original'), run: { kind: 'footage-ok', clipId: c.id } } });
     } else if (s === 'sem-correspondencia') {
       const why = coverageOf(q, c)?.noneReason === 'nodata' ? t('cai num trecho da atividade sem medições.') : t('está fora do período da atividade.');
       out.push({ key: `none-${c.id}`, blocking: none, text: `${c.name}: ${why}${none ? '' : t(' Fica fora da geração.')}`,

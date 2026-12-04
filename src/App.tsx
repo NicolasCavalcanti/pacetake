@@ -4,7 +4,7 @@ import { readMp4Meta } from './core/mp4';
 import { groupFiles, parseCameraName, VIDEO_EXTS } from './core/naming';
 import { resolveStart } from './core/startTime';
 import { Logo, Notice } from './ui/common';
-import { clipStatus, newId, type Clip, type ClipStatus } from './ui/model';
+import { clipStatus, footageSignals, newId, type Clip, type ClipStatus } from './ui/model';
 import {
   applyResolution, coverageOf, effectiveDelta, emptyProject, leaveDiagnosis, MAX_CLIPS, needsFor, reachableStep, resultKey, STEPS,
   type Drafts, type NeedAction, type Project, type StepCtx, type TimeDraft,
@@ -18,8 +18,6 @@ import { APP_VERSION } from './core/destinations';
 import { getLang, langInfo, LANGS, setLang, t, type Lang } from './i18n';
 
 type Theme = 'system' | 'light' | 'dark';
-
-const REEXPORT_HINT = /(lavf|ffmpeg|handbrake|capcut|premiere|davinci|imovie|final cut|vn video|inshot|adobe)/i;
 
 /** Leva o foco ao campo mais útil dentro de um bloco (o primeiro vazio, num formulário). */
 function focusInside(el: HTMLElement) {
@@ -117,11 +115,8 @@ export default function App() {
       next = manualChoice ? { ...next, auto } : applyResolution(next, auto);
       if (!next.durationS && next.pending && !next.pending.needs.includes('duration')) next.pending = { ...next.pending, needs: [...next.pending.needs, 'duration'] };
       if (!next.durationS && next.confirmed && !next.pending) next.pending = { needs: ['duration'], reason: t('Não foi possível ler a duração deste vídeo.'), review: false, source: next.confirmed.source };
-      const signals: string[] = [];
-      if (meta.encoder && REEXPORT_HINT.test(meta.encoder)) signals.push(t('O vídeo indica reexportação por "{encoder}". Use a filmagem original da câmera.', { encoder: meta.encoder }));
-      if (meta.fps && meta.fps >= 100) signals.push(t('Gravação a {fps} qps. Se for câmera lenta, o fluxo não é suportado.', { fps: Math.round(meta.fps) }));
-      if (meta.fps && meta.fps > 0 && meta.fps < 10) signals.push(t('Taxa de quadros muito baixa: pode ser timelapse, que não é suportado.'));
-      next.signals = signals;
+      // sinais de vídeo editado ou com velocidade alterada valem só para este arquivo (RF-05)
+      next.signals = footageSignals(meta, c.name);
       return next;
     });
   }, [updateClip]);
@@ -270,8 +265,7 @@ export default function App() {
       case 'dest': if (step === 1) scrollToId('dest-select'); else { toStep(0); scrollToId('sec-dest'); } return;
       case 'fit': if (step === 1) scrollToId('sec-activity'); else { toStep(0); scrollToId('sec-fit'); } return;
       case 'videos': toStep(0); scrollToId('sec-vid'); return;
-      case 'footage-yes': resolve({ ...p, footageOk: true }); return;
-      case 'footage-review': if (step !== 1) toStep(1); scrollToId('sec-footage'); return;
+      case 'footage-ok': resolve({ ...p, clips: p.clips.map((c) => (c.id === a.clipId ? { ...c, footageConfirmed: true } : c)) }); return;
       case 'clip':
         setP((x) => ({ ...x, focusClipId: a.clipId }));
         if (step !== 1) toStep(1);

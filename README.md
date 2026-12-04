@@ -13,7 +13,8 @@ As datas aparecem sempre como DD/MM/AAAA.
 ## Fluxo
 
 1. **Arquivos** — destino, FIT da atividade, vídeos (MP4, MOV, INSV; LRV/LRF são agrupados) ou cadastro manual.
-2. **Diagnóstico** — período, pausas, intervalos sem amostras, indicadores; confirmação de vídeo original;
+2. **Diagnóstico** — período, pausas, intervalos sem amostras, indicadores; aviso por clipe quando os metadados ou o
+   nome sugerem vídeo editado, reexportado, em câmera lenta ou timelapse (só esse clipe pede confirmação);
    início do vídeo lido automaticamente dos metadados (RF05 v1.2), pedindo só data, hora HH:MM:SS, fuso ou duração que faltarem, com "Editar horário".
    Sem o nome original da câmera (cópia da galeria, que no Android chega como `1000263193.mp4`, ou cadastro manual),
    a pessoa pode colar o nome original (`VID_AAAAMMDD_HHMMSS…` ou `DJI_AAAAMMDDHHMMSS…`) para preencher data e hora
@@ -21,7 +22,9 @@ As datas aparecem sempre como DD/MM/AAAA.
 3. **Sincronização** — linha do tempo, ajuste global Δ, exceção por clipe, conferência de um acontecimento
    (prévia de vídeo opcional), cobertura e consentimento para arquivo parcial.
 4. **Resultado** — geração em Web Worker com cancelamento, validação interna, FIT individual, ZIP com relatório
-   e manifesto, instruções por destino e retorno opcional (local, sem envio). Para Insta360 App e Studio,
+   e manifesto, instruções por destino e retorno opcional por destino (local, sem envio). "FIT validado" quer dizer
+   estrutura conferida; o clipe fica como "falta testar" até a pessoa dizer se funcionou no editor. A falha de um
+   clipe aparece só nele e não impede os outros. Para Insta360 App e Studio,
    cada clipe também ganha um GPX alternativo (posição, altitude, horário, FC, cadência e temperatura).
 
 ## Convenção de ajuste (RN03)
@@ -43,7 +46,10 @@ npm run build:single   # um único index.html em dist-single/ (abre direto no na
 Teste ponta a ponta (Chrome instalado): `SAMPLES_DIR=/tmp/samples npx vitest run scripts/make-samples.test.ts`
 e depois `SAMPLES_DIR=/tmp/samples node scripts/e2e.mjs` (computador), `scripts/e2e-mobile.mjs` (celular) e
 `scripts/e2e-i18n.mjs` (detecção do idioma, troca no meio do fluxo e telas, relatório e ZIP em inglês e espanhol
-sem texto em português).
+sem texto em português). Os testes ponta a ponta falham com erro na página ou com qualquer requisição externa.
+
+No GitHub, `.github/workflows/pages.yml` roda tipos, testes de unidade e os três testes ponta a ponta (Chrome) em
+toda alteração. A publicação no GitHub Pages só acontece no `main` e só depois que tudo passa.
 
 ## Estrutura
 
@@ -55,8 +61,12 @@ sem texto em português).
 - `src/core/mp4.ts` — leitura progressiva de metadados MP4/MOV/INSV por `Blob.slice`.
 - `src/core/naming.ts` — reconhecimento de nomes DJI/Insta360 e agrupamento de lentes e prévias.
 - `src/core/destinations.ts` — perfis dos destinos (indicadores esperados, instruções, observações).
+- `src/core/compat.ts` — situação de homologação de cada destino e testes reais registrados.
 - `src/core/report.ts` — relatório legível.
-- `src/ui/*` — interface em 4 etapas com a identidade PaceTake (tokens em `src/styles.css`).
+- `src/ui/*` — interface em 4 etapas com a identidade PaceTake (tokens em `src/styles.css`). Os gráficos da
+  sincronização reduzem as amostras à largura da tela (mínimo e máximo por faixa, em `src/ui/spark.ts`), sem
+  alterar os dados usados na geração.
+- `src/config.ts` — endereço público do site e integrações opcionais, todas desligadas sem configuração.
 - `src/i18n/` — idiomas. O texto-fonte é o português: `t('texto')` devolve a tradução do idioma atual, com
   variáveis `{assim}`; `tk('texto')` marca textos guardados em dados, traduzidos ao exibir. As traduções ficam em
   `entries.ts` (português, inglês, espanhol). Mensagens já guardadas no estado são retraduzidas por `tx()` quando o
@@ -64,8 +74,12 @@ sem texto em português).
 - `src/assets/insta360-informacoes-do-arquivo.jpg` — captura do app Insta360 (Android, tela Informações do arquivo), cedida
   pelo dono do projeto, recortada e sem EXIF; as marcações ficam em SVG em `src/ui/TimeHelp.tsx`.
 
-## Pendências de homologação
+## Compatibilidade e homologação
 
-O app ainda não foi testado nos editores. A compatibilidade efetiva (importação, indicadores no tempo certo,
-comportamento com cobertura parcial, leitura de INSV e referência temporal usada pela Insta360) precisa ser
-confirmada com arquivos reais, conforme a definição de pronto da especificação.
+Nenhum destino está homologado ainda. O Insta360 App está em teste (Android, Insta360 X5); o DJI Mimo e o
+Insta360 Studio ainda não tiveram importação real. A situação de cada destino fica em `src/core/compat.ts`, que o
+app mostra na escolha do destino e no resultado, e os testes ficam registrados em
+[docs/HOMOLOGACAO.md](docs/HOMOLOGACAO.md). Para testar, siga o [roteiro](docs/ROTEIRO_DE_TESTE.md).
+
+Um destino só vira "homologado" com importação real aceita e indicadores conferidos no começo, no meio e no fim
+do vídeo. A validação interna do FIT não conta como homologação.
