@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DeriveResult } from './core/engine';
 import { readMp4Meta } from './core/mp4';
 import { groupFiles, parseCameraName, VIDEO_EXTS } from './core/naming';
@@ -6,13 +6,12 @@ import { resolveStart } from './core/startTime';
 import { Logo, Notice } from './ui/common';
 import { clipStatus, footageSignals, newId, type Clip, type ClipStatus } from './ui/model';
 import {
-  applyResolution, coverageOf, effectiveDelta, emptyProject, leaveDiagnosis, MAX_CLIPS, needsFor, reachableStep, resultKey, STEPS,
+  applyResolution, applyTypedTimes, coverageOf, effectiveDelta, emptyProject, MAX_CLIPS, needsFor, reachableStep, resultKey, STEP, STEPS,
   type Drafts, type NeedAction, type Project, type StepCtx, type TimeDraft,
 } from './ui/project';
 import { useFitWorker } from './ui/useFitWorker';
 import { StepFiles } from './ui/StepFiles';
-import { StepDiagnosis } from './ui/StepDiagnosis';
-import { StepSync } from './ui/StepSync';
+import { StepCheck } from './ui/StepCheck';
 import { StepResult } from './ui/StepResult';
 import { APP_VERSION } from './core/destinations';
 import { getLang, langInfo, LANGS, setLang, t, type Lang } from './i18n';
@@ -61,8 +60,14 @@ export default function App() {
     document.querySelector('meta[name="description"]')?.setAttribute('content', t('PaceTake — Sincronização de dados para vídeos esportivos. Sua atividade, no tempo do vídeo.'));
   }, [lang]);
 
-  // Nova etapa começa no topo; um pedido de rolagem (ir até um campo) vem depois e prevalece.
-  useEffect(() => { window.scrollTo(0, 0); }, [step]);
+  // Nova etapa começa no topo, com o foco no título (leitores de tela anunciam a etapa, RF-11);
+  // um pedido de rolagem (ir até um campo) vem depois e prevalece.
+  const firstStep = useRef(true);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    if (firstStep.current) { firstStep.current = false; return; }
+    document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true });
+  }, [step]);
   useEffect(() => {
     if (!scrollReq) return;
     const el = document.getElementById(scrollReq.id);
@@ -123,7 +128,7 @@ export default function App() {
 
   const addVideos = useCallback((files: File[]) => {
     const accepted = files.filter((f) => VIDEO_EXTS.includes((f.name.split('.').pop() ?? '').toLowerCase()) || f.type.startsWith('video/'));
-    const rejected = files.length - accepted.length;
+    const rejected = files.filter((f) => !accepted.includes(f));
     const existingFiles = p.clips.flatMap((c) => (c.mode === 'file' && c.file ? [{ file: c.file, clip: c }] : []));
     const allFiles = [...existingFiles.map((e) => e.file)];
     for (const f of accepted) if (!allFiles.some((x) => x.name === f.name && x.size === f.size)) allFiles.push(f);
@@ -152,7 +157,8 @@ export default function App() {
     const companions = groups.flatMap((g) => g.companions.map((c) => c.item));
     setP((prev) => ({ ...prev, clips: [...fileClips, ...manual], companions }));
     const msgs: string[] = [];
-    if (rejected) msgs.push(t('{n} arquivo(s) ignorado(s): use MP4, MOV, INSV, LRV ou LRF.', { n: rejected }));
+    // formato incompatível (RF-10): diz quais arquivos ficaram de fora e o que usar no lugar
+    if (rejected.length) msgs.push(t('Formato não aceito, arquivo(s) ignorado(s): {names}. Use os vídeos da câmera em MP4, MOV ou INSV (LRV e LRF são agrupados à gravação).', { names: rejected.slice(0, 3).map((f) => f.name).join(', ') + (rejected.length > 3 ? ` ${t('e mais {n}', { n: rejected.length - 3 })}` : '') }));
     const grouped = companions.length;
     if (grouped) msgs.push(t('{n} arquivo(s) de lente ou prévia foram agrupados à gravação correspondente e não geram FIT separado.', { n: grouped }));
     // uma frase por linha: o aviso é retraduzido frase a frase se o idioma mudar
@@ -237,9 +243,9 @@ export default function App() {
     if (target <= step) { if (base) setP(base); toStep(target); return; }
     const reach = reachableStep(step, target, cur, drafts);
     let next = cur;
-    if (reach >= 2) {
-      // saindo do diagnóstico: vale o que foi digitado e é válido, mesmo sem clicar em Aplicar
-      const l = leaveDiagnosis(cur, drafts);
+    if (reach >= STEP.result) {
+      // seguindo para baixar: vale o que foi digitado e é válido, mesmo sem clicar em Aplicar
+      const l = applyTypedTimes(cur, drafts);
       next = l.p;
       setDrafts(l.drafts);
     }
@@ -262,18 +268,19 @@ export default function App() {
       if (clear) go(attempt!.target, next); else setP(next);
     };
     switch (a.kind) {
-      case 'dest': if (step === 1) scrollToId('dest-select'); else { toStep(0); scrollToId('sec-dest'); } return;
-      case 'fit': if (step === 1) scrollToId('sec-activity'); else { toStep(0); scrollToId('sec-fit'); } return;
-      case 'videos': toStep(0); scrollToId('sec-vid'); return;
+      case 'dest': if (step === STEP.check) scrollToId('dest-select'); else { toStep(STEP.files); scrollToId('sec-dest'); } return;
+      case 'fit': if (step === STEP.check) scrollToId('sec-activity'); else { toStep(STEP.files); scrollToId('sec-fit'); } return;
+      case 'videos': toStep(STEP.files); scrollToId('sec-vid'); return;
+      case 'zone': if (step !== STEP.check) toStep(STEP.check); scrollToId('bulk-zone'); return;
       case 'footage-ok': resolve({ ...p, clips: p.clips.map((c) => (c.id === a.clipId ? { ...c, footageConfirmed: true } : c)) }); return;
       case 'clip':
         setP((x) => ({ ...x, focusClipId: a.clipId }));
-        if (step !== 1) toStep(1);
+        if (step !== STEP.check) toStep(STEP.check);
         scrollToId('clip-editor');
         return;
       case 'revise':
         setP((x) => ({ ...x, focusClipId: a.clipId, clips: x.clips.map((c) => (c.id === a.clipId ? { ...c, editing: true } : c)) }));
-        if (step !== 1) toStep(1);
+        if (step !== STEP.check) toStep(STEP.check);
         scrollToId('clip-editor');
         return;
       case 'partial': resolve({ ...p, clips: p.clips.map((c) => (c.id === a.clipId ? { ...c, allowPartial: true } : c)) }); return;
@@ -281,8 +288,16 @@ export default function App() {
   }, [attempt, step, p, drafts, go, toStep, scrollToId]);
 
   // o texto das pendências depende do idioma
-  const nextNeeds = useMemo(() => (step < 3 ? needsFor(step + 1, p, drafts) : []), [step, p, drafts, lang]); // eslint-disable-line react-hooks/exhaustive-deps
-  const reachable = useMemo(() => reachableStep(0, 3, p, drafts), [p, drafts]);
+  const nextNeeds = useMemo(() => (step < STEP.result ? needsFor(step + 1, p, drafts) : []), [step, p, drafts, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reachable = useMemo(() => reachableStep(0, STEP.result, p, drafts), [p, drafts]);
+
+  // Ao abrir "Baixar e usar", os arquivos dos clipes prontos são gerados na hora: a pessoa já pediu
+  // ao continuar (RF-09). Depois disso, uma mudança (destino, horário) pede "Gerar novamente".
+  useEffect(() => {
+    if (step !== STEP.result || processing || !p.activity || !p.destination) return;
+    const ids = p.clips.filter((c) => statuses.get(c.id) === 'pronto').map((c) => c.id);
+    if (ids.length) void generate(ids);
+  }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ctx: StepCtx = {
     p, update, updateClip, statuses, coverages, setStep: toStep, notice, setNotice,
@@ -302,11 +317,11 @@ export default function App() {
               {t('Arquivos no seu dispositivo')}
             </span>
             <label className="sr-only" htmlFor="lang">{t('Idioma')}</label>
-            <select id="lang" value={lang} onChange={(e) => changeLang(e.target.value as Lang)} style={{ width: 'auto', minHeight: 36 }}>
+            <select id="lang" value={lang} onChange={(e) => changeLang(e.target.value as Lang)} className="top-select">
               {LANGS.map((l) => <option key={l.id} value={l.id} lang={l.html}>{l.label}</option>)}
             </select>
             <label className="sr-only" htmlFor="theme">{t('Tema')}</label>
-            <select id="theme" value={theme} onChange={(e) => setTheme(e.target.value as Theme)} style={{ width: 'auto', minHeight: 36 }}>
+            <select id="theme" value={theme} onChange={(e) => setTheme(e.target.value as Theme)} className="top-select">
               <option value="system">{t('Tema do sistema')}</option>
               <option value="light">{t('Tema claro')}</option>
               <option value="dark">{t('Tema escuro')}</option>
@@ -315,27 +330,38 @@ export default function App() {
           </div>
         </header>
         <nav className="steps" aria-label={t('Etapas')}>
-          {STEPS.map((s, i) => {
-            const locked = i > step && i > reachable;
-            return (
-              <button key={s} aria-current={step === i ? 'step' : undefined} className={`${i < step ? 'done' : ''} ${locked ? 'locked' : ''}`}
-                title={locked ? t('Ver o que falta para abrir esta etapa') : undefined} onClick={() => go(i)}>
-                <span className="dot num">{i < step ? '✓' : i + 1}</span><span className="txt">{t(s)}</span>
-              </button>
-            );
-          })}
+          {/* no celular: a etapa atual por nome e o progresso, além dos marcadores (RF-11) */}
+          <div className="steps-now" aria-hidden="true">
+            <span className="small muted">{t('Etapa {n} de {total}', { n: step + 1, total: STEPS.length })}</span>
+            <strong>{t(STEPS[step])}</strong>
+            <span className="steps-bar"><span style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} /></span>
+          </div>
+          <ol>
+            {STEPS.map((s, i) => {
+              const locked = i > step && i > reachable;
+              return (
+                <li key={s}>
+                  <button type="button" aria-current={step === i ? 'step' : undefined} className={`${i < step ? 'done' : ''} ${locked ? 'locked' : ''}`}
+                    title={locked ? t('Ver o que falta para abrir esta etapa') : undefined} onClick={() => go(i)}>
+                    <span className="dot num" aria-hidden="true">{i < step ? '✓' : i + 1}</span>
+                    <span className="txt">{t(s)}</span>
+                    {i < step && <span className="sr-only">{t('(concluída)')}</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
         </nav>
         <main className="content">
-          {step === 0 && <StepFiles {...ctx} onFit={selectFit} pendingFit={pendingFit} confirmFit={() => pendingFit && loadFit(pendingFit)} cancelFit={() => setPendingFit(null)}
+          {step === STEP.files && <StepFiles {...ctx} onFit={selectFit} pendingFit={pendingFit} confirmFit={() => pendingFit && loadFit(pendingFit)} cancelFit={() => setPendingFit(null)}
             onVideos={addVideos} onManual={addManual} onRemove={removeClip} />}
-          {step === 1 && <StepDiagnosis {...ctx} onFit={selectFit} />}
-          {step >= 2 && missingBasics && (
-            <Notice tone="warn" title={t('Falta a atividade FIT ou o destino.')} action={<button className="btn small" onClick={() => toStep(1)}>{t('Voltar ao diagnóstico')}</button>}>
-              {t('Escolha os dois no diagnóstico para continuar.')}
+          {step === STEP.check && <StepCheck {...ctx} onFit={selectFit} />}
+          {step === STEP.result && missingBasics && (
+            <Notice tone="warn" title={t('Falta a atividade FIT ou o destino.')} action={<button className="btn small" onClick={() => toStep(STEP.check)}>{t('Voltar para a conferência')}</button>}>
+              {t('Escolha os dois em Conferir sincronização para continuar.')}
             </Notice>
           )}
-          {step === 2 && !missingBasics && <StepSync {...ctx} />}
-          {step === 3 && !missingBasics && <StepResult {...ctx} generate={generate} cancel={cancel} processing={processing} />}
+          {step === STEP.result && !missingBasics && <StepResult {...ctx} generate={generate} cancel={cancel} processing={processing} />}
         </main>
       </div>
       <footer className="app-foot">

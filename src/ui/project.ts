@@ -3,11 +3,13 @@ import { computeCoverage, type Coverage } from '../core/engine';
 import { fmtDateBR, fmtTimeHMS, parseDateBR, parseTimeHMS, zoneLabel, type StartResolution, type WallDate, type WallTime } from '../core/startTime';
 import { browserTimeZone, fmtOffset, fmtSpan, instantToWallClock, nearestInstant, parseDur, resolveLocal } from '../core/time';
 import type { Activity, DestinationId, FitAnalysisError } from '../core/types';
-import { clipStatus, isTimed, type Clip, type ClipStatus, type FieldOrigin } from './model';
-import { t, tk } from '../i18n';
+import { clipStatus, destinationMismatch, isTimed, type Clip, type ClipStatus, type FieldOrigin } from './model';
+import { t, tk, tx } from '../i18n';
 
 export const MAX_CLIPS = 10;
-export const STEPS = [tk('Arquivos'), tk('Diagnóstico'), tk('Sincronização'), tk('Resultado')] as const;
+/** A jornada em três etapas (RF-09). A conferência reúne o início de cada vídeo e a sincronização. */
+export const STEPS = [tk('Adicionar arquivos'), tk('Conferir sincronização'), tk('Baixar e usar')] as const;
+export const STEP = { files: 0, check: 1, result: 2 } as const;
 
 export interface Project {
   destination: DestinationId | null;
@@ -16,7 +18,7 @@ export interface Project {
   fitLoading: boolean;
   clips: Clip[];
   timeZone: string;
-  /** clipe selecionado no diagnóstico e na sincronização */
+  /** clipe selecionado na conferência */
   focusClipId: string | null;
   globalDelta: number;
   companions: File[];
@@ -210,10 +212,10 @@ export function applyDraft(c: Clip, d: TimeDraft): DraftResult {
 }
 
 /**
- * Ao sair do diagnóstico: aplica os horários digitados e válidos e encerra edições sem alteração
+ * Ao seguir para "Baixar e usar": aplica os horários digitados e válidos e encerra edições sem alteração
  * (o clipe volta ao horário que já tinha). Rascunhos inválidos continuam guardados.
  */
-export function leaveDiagnosis(p: Project, drafts: Drafts): { p: Project; drafts: Drafts } {
+export function applyTypedTimes(p: Project, drafts: Drafts): { p: Project; drafts: Drafts } {
   let changed = false;
   const rest: Drafts = {};
   const clips = p.clips.map((c) => {
@@ -231,16 +233,21 @@ export function leaveDiagnosis(p: Project, drafts: Drafts): { p: Project; drafts
 }
 
 // --- O que falta para cada etapa ---------------------------------------------------------
+// Cada item diz o clipe afetado, a causa em linguagem simples, se impede seguir (prioridade) e a
+// ação que resolve (RF-10).
 
 export type NeedAction =
-  | { kind: 'dest' } | { kind: 'fit' } | { kind: 'videos' }
+  | { kind: 'dest' } | { kind: 'fit' } | { kind: 'videos' } | { kind: 'zone' }
   | { kind: 'footage-ok'; clipId: string }
   | { kind: 'clip'; clipId: string } | { kind: 'revise'; clipId: string } | { kind: 'partial'; clipId: string };
 
 export interface Need {
   key: string;
+  /** clipe(s) afetado(s), quando houver */
+  clip?: string;
+  /** causa e consequência, em linguagem simples */
   text: string;
-  /** impede avançar; os demais só informam */
+  /** prioridade: impede seguir; os demais não impedem */
   blocking: boolean;
   action?: { label: string; run: NeedAction };
 }
@@ -265,17 +272,39 @@ export function pendingText(c: Clip): string {
   return t('falta {what}', { what: missingWords(c) });
 }
 
+/**
+ * Por que um clipe ainda não tem início aplicado, e qual botão resolve (RF-10). Distingue arquivo sem
+ * metadados (ou em formato não reconhecido), falta só do fuso, cópia da galeria e origens divergentes.
+ */
+export function untimedCause(c: Clip, drafts: Drafts = {}): { text: string; label?: string } {
+  if (c.metaStatus === 'reading') return { text: t('lendo os metadados…') };
+  const d = liveDraft(c, drafts);
+  const bad = d ? applyDraft(c, d) : null;
+  if (bad && !bad.ok) return { text: t('o horário digitado ainda não vale ({error}).', { error: bad.error.replace(/\.$/, '') }), label: t('Corrigir') };
+  if (bad?.ok) return { text: t('horário digitado; vale ao gerar os arquivos.'), label: t('Abrir') };
+  if (c.editing) return { text: t('a alteração de horário ainda não foi aplicada.'), label: t('Abrir') };
+  const dur = c.durationS ? '' : t(' Falta também a duração.');
+  if (!c.confirmed && c.pending?.alternatives) return { text: t('o nome do arquivo e os metadados indicam inícios diferentes.') + dur, label: t('Escolher o início') };
+  if (!c.confirmed && c.pending?.review) return { text: t('é uma cópia sem o nome original da câmera (galeria ou outro app), e a data pode ser a da cópia.') + dur, label: t('Conferir o início') };
+  if (needsOnlyZone(c)) return { text: t('falta só o fuso: data e horário foram lidos do arquivo.') + dur, label: t('Escolher o fuso') };
+  if (!c.confirmed && c.mode === 'file' && c.metaStatus === 'failed') {
+    return { text: t('não foi possível ler os metadados deste arquivo ({error}). Informe {what}.', { error: c.meta?.error ? tx(c.meta.error).replace(/\.$/, '') : t('formato não reconhecido'), what: missingWords(c) }), label: t('Informar o início') };
+  }
+  if (c.confirmed && !c.durationS) return { text: t('falta a duração do vídeo.'), label: t('Informar a duração') };
+  return { text: t('falta {what}.', { what: missingWords(c) }), label: t('Informar') };
+}
+
 function activityNeed(p: Project, blocking: boolean, later: boolean): Need | null {
   if (p.activity) return null;
   if (p.fitLoading) return { key: 'fit', blocking, text: t('Lendo a atividade FIT. Aguarde alguns segundos.') };
   if (p.fitError) return { key: 'fit', blocking, text: t('A atividade FIT não pôde ser lida. Escolha outro arquivo.'), action: { label: t('Escolher outro FIT'), run: { kind: 'fit' } } };
-  return { key: 'fit', blocking, text: later ? t('Atividade FIT ainda não selecionada. Dá para selecionar agora ou no diagnóstico.') : t('Selecione a atividade FIT.'),
+  return { key: 'fit', blocking, text: later ? t('Atividade FIT ainda não selecionada. Dá para selecionar agora ou na próxima etapa.') : t('Selecione a atividade FIT.'),
     action: { label: t('Selecionar FIT'), run: { kind: 'fit' } } };
 }
 
 function destNeed(p: Project, blocking: boolean, later: boolean): Need | null {
   if (p.destination) return null;
-  return { key: 'dest', blocking, text: later ? t('Destino ainda não escolhido. Dá para escolher agora ou no diagnóstico.') : t('Escolha onde vai usar os dados (destino).'),
+  return { key: 'dest', blocking, text: later ? t('Destino ainda não escolhido. Dá para escolher agora ou na próxima etapa.') : t('Escolha onde vai usar os dados (destino).'),
     action: { label: t('Escolher destino'), run: { kind: 'dest' } } };
 }
 
@@ -285,42 +314,41 @@ function untimedNeeds(q: Project, drafts: Drafts, blocking: boolean, suffix: str
   const out: Need[] = [];
   const untimed = q.clips.filter((c) => !isTimed(c));
   for (const c of untimed.slice(0, MAX_LISTED)) {
-    const d = liveDraft(c, drafts);
-    const bad = d ? applyDraft(c, d) : null;
-    const what = bad && !bad.ok ? t('o horário digitado ainda não vale ({error}).', { error: bad.error.replace(/\.$/, '') }) : `${pendingText(c)}.`;
-    out.push({ key: `clip-${c.id}`, blocking, text: `${c.name}: ${what}${suffix}`,
-      action: c.metaStatus === 'reading' ? undefined : { label: t('Informar'), run: { kind: 'clip', clipId: c.id } } });
+    const why = untimedCause(c, drafts);
+    // só o fuso: o campo único da conferência resolve este e os outros clipes na mesma situação
+    const run: NeedAction = needsOnlyZone(c) && !liveDraft(c, drafts) ? { kind: 'zone' } : { kind: 'clip', clipId: c.id };
+    out.push({ key: `clip-${c.id}`, clip: c.name, blocking, text: `${why.text}${suffix}`,
+      action: why.label ? { label: why.label, run } : undefined });
   }
   if (untimed.length > MAX_LISTED) out.push({ key: 'clip-more', blocking, text: t('E mais {n} clipe(s) sem horário.', { n: untimed.length - MAX_LISTED }) });
   return out;
 }
 
+/** Itens que impedem seguir vêm primeiro (prioridade); a ordem entre eles se mantém. */
+const byPriority = (list: Need[]) => [...list.filter((n) => n.blocking), ...list.filter((n) => !n.blocking)];
+
 /**
- * O que falta para entrar na etapa `target` (1 Diagnóstico, 2 Sincronização, 3 Resultado).
- * O diagnóstico abre com qualquer vídeo: é lá que se informa o que os metadados não trouxeram.
+ * O que falta para entrar na etapa `target` (1 Conferir sincronização, 2 Baixar e usar).
+ * A conferência abre com qualquer vídeo: é lá que se informa o que os metadados não trouxeram.
  */
 export function needsFor(target: number, p: Project, drafts: Drafts = {}): Need[] {
-  if (target <= 0) return [];
-  if (target === 1) {
+  if (target <= STEP.files) return [];
+  if (target === STEP.check) {
     const out: Need[] = [];
     if (p.clips.length === 0) out.push({ key: 'videos', blocking: true, text: t('Adicione ao menos um vídeo.'), action: { label: t('Adicionar vídeos'), run: { kind: 'videos' } } });
     const dn = destNeed(p, false, true); if (dn) out.push(dn);
     const an = activityNeed(p, false, true); if (an) out.push(an);
     return out;
   }
-  // a partir da sincronização, vale o projeto como fica ao sair do diagnóstico
-  const q = leaveDiagnosis(p, drafts).p;
+  // para baixar, vale o projeto com os horários digitados e válidos já aplicados
+  const q = applyTypedTimes(p, drafts).p;
   const out: Need[] = [];
   const dn = destNeed(q, true, false); if (dn) out.push(dn);
   const an = activityNeed(q, true, false); if (an) out.push(an);
   if (q.clips.length === 0) out.push({ key: 'videos', blocking: true, text: t('Adicione ao menos um vídeo.'), action: { label: t('Adicionar vídeos'), run: { kind: 'videos' } } });
   const timed = q.clips.filter(isTimed);
-  if (target === 2) {
-    out.push(...untimedNeeds(q, drafts, timed.length === 0, timed.length ? t(' Fica fora da geração por enquanto.') : ''));
-    return out;
-  }
   if (out.some((n) => n.blocking) || timed.length === 0) {
-    return [...out, ...untimedNeeds(q, drafts, timed.length === 0, timed.length ? t(' Fica fora da geração por enquanto.') : '')];
+    return byPriority([...out, ...untimedNeeds(q, drafts, timed.length === 0, timed.length ? t(' Fica fora da geração por enquanto.') : '')]);
   }
   const st = new Map(q.clips.map((c) => [c.id, statusOf(q, c)]));
   const ready = timed.filter((c) => st.get(c.id) === 'pronto' || st.get(c.id) === 'gerado');
@@ -331,19 +359,25 @@ export function needsFor(target: number, p: Project, drafts: Drafts = {}): Need[
       const cov = coverageOf(q, c)!;
       const gap = cov.leadMissingS > 0 && cov.trailMissingS > 0 ? t('o início e o fim estão sem dados')
         : cov.leadMissingS > 0 ? t('os primeiros {span} estão sem dados', { span: fmtSpan(cov.leadMissingS) }) : t('os últimos {span} estão sem dados', { span: fmtSpan(cov.trailMissingS) });
-      out.push({ key: `partial-${c.id}`, blocking: none, text: `${c.name}: ${gap}.${none ? '' : t(' Fica fora da geração se não autorizar.')}`,
+      out.push({ key: `partial-${c.id}`, clip: c.name, blocking: none, text: `${gap}.${none ? '' : t(' Fica fora da geração se não autorizar.')}`,
         action: { label: t('Gerar com os dados disponíveis'), run: { kind: 'partial', clipId: c.id } } });
     } else if (s === 'filmagem-a-confirmar') {
-      out.push({ key: `footage-${c.id}`, blocking: none, text: `${c.name}: ${t('tem sinais de vídeo editado ou com velocidade alterada.')}${none ? '' : t(' Fica fora da geração se não confirmar.')}`,
+      out.push({ key: `footage-${c.id}`, clip: c.name, blocking: none, text: `${t('tem sinais de vídeo editado ou com velocidade alterada.')}${none ? '' : t(' Fica fora da geração se não confirmar.')}`,
         action: { label: t('É o arquivo original'), run: { kind: 'footage-ok', clipId: c.id } } });
     } else if (s === 'sem-correspondencia') {
       const why = coverageOf(q, c)?.noneReason === 'nodata' ? t('cai num trecho da atividade sem medições.') : t('está fora do período da atividade.');
-      out.push({ key: `none-${c.id}`, blocking: none, text: `${c.name}: ${why}${none ? '' : t(' Fica fora da geração.')}`,
+      out.push({ key: `none-${c.id}`, clip: c.name, blocking: none, text: `${why}${none ? '' : t(' Fica fora da geração.')}`,
         action: { label: t('Revisar horário'), run: { kind: 'revise', clipId: c.id } } });
     }
   }
   out.push(...untimedNeeds(q, drafts, false, t(' Fica fora da geração.')));
-  return out;
+  // câmera que o editor escolhido talvez não abra: avisa uma vez por mensagem, com os clipes afetados
+  const mismatch = new Map<string, string[]>();
+  for (const c of q.clips) { const m = destinationMismatch(c, q.destination); if (m) mismatch.set(m, [...(mismatch.get(m) ?? []), c.name]); }
+  for (const [m, names] of mismatch) {
+    out.push({ key: `dest-${names[0]}`, clip: names.join(', '), blocking: false, text: m, action: { label: t('Trocar destino'), run: { kind: 'dest' } } });
+  }
+  return byPriority(out);
 }
 
 export const isBlocked = (needs: Need[]) => needs.some((n) => n.blocking);

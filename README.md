@@ -12,20 +12,28 @@ As datas aparecem sempre como DD/MM/AAAA.
 
 ## Fluxo
 
-1. **Arquivos** — destino, FIT da atividade, vídeos (MP4, MOV, INSV; LRV/LRF são agrupados) ou cadastro manual.
-2. **Diagnóstico** — período, pausas, intervalos sem amostras, indicadores; aviso por clipe quando os metadados ou o
-   nome sugerem vídeo editado, reexportado, em câmera lenta ou timelapse (só esse clipe pede confirmação);
-   início do vídeo lido automaticamente dos metadados (RF05 v1.2), pedindo só data, hora HH:MM:SS, fuso ou duração que faltarem, com "Editar horário".
-   Sem o nome original da câmera (cópia da galeria, que no Android chega como `1000263193.mp4`, ou cadastro manual),
-   a pessoa pode colar o nome original (`VID_AAAAMMDD_HHMMSS…` ou `DJI_AAAAMMDDHHMMSS…`) para preencher data e hora
-   com segundos: o app Insta360 mostra só hora e minuto, e em clipes curtos poucos segundos de erro impedem o casamento.
-3. **Sincronização** — linha do tempo, ajuste global Δ, exceção por clipe, conferência de um acontecimento
-   (prévia de vídeo opcional), cobertura e consentimento para arquivo parcial.
-4. **Resultado** — geração em Web Worker com cancelamento, validação interna, FIT individual, ZIP com relatório
-   e manifesto, instruções por destino e retorno opcional por destino (local, sem envio). "FIT validado" quer dizer
-   estrutura conferida; o clipe fica como "falta testar" até a pessoa dizer se funcionou no editor. A falha de um
-   clipe aparece só nele e não impede os outros. Para Insta360 App e Studio,
-   cada clipe também ganha um GPX alternativo (posição, altitude, horário, FC, cadência e temperatura).
+A jornada tem três etapas. Com horários completos e confiáveis, a segunda só pede uma conferência rápida.
+
+1. **Adicionar arquivos** — destino, FIT da atividade, vídeos (MP4, MOV, INSV; LRV/LRF são agrupados) ou cadastro
+   manual de um clipe sem o arquivo. Arquivos em formato não aceito são listados com o que usar no lugar.
+2. **Conferir sincronização** — resumo da atividade (detalhes técnicos recolhidos), linha do tempo no relógio da
+   atividade, lista de clipes e o clipe selecionado. Só o clipe com pendência abre o formulário de início, que pede
+   apenas a data, a hora HH:MM:SS, o fuso ou a duração que faltarem; os outros mostram a sincronização (cobertura,
+   gráfico, indicadores, conferência de um acontecimento e exceção de ajuste). O fuso que falta em vários clipes é
+   informado uma vez só. Sem o nome original da câmera (cópia da galeria, que no Android chega como
+   `1000263193.mp4`, ou cadastro manual), dá para colar o nome original (`VID_AAAAMMDD_HHMMSS…` ou
+   `DJI_AAAAMMDDHHMMSS…`) e preencher data e hora com segundos: o app Insta360 mostra só hora e minuto, e em clipes
+   curtos poucos segundos de erro impedem o casamento. Cada pendência aparece com o clipe, a causa, se impede seguir
+   e um botão que resolve (sem metadados, fuso ausente, cópia da galeria, origens divergentes, sem correspondência,
+   cobertura parcial, sinais de vídeo editado e câmera que o editor talvez não abra).
+3. **Baixar e usar** — os arquivos são gerados ao abrir a etapa (Web Worker com cancelamento), com validação
+   interna, FIT individual, ZIP com relatório e manifesto, instruções por destino e retorno opcional por destino
+   (local, sem envio). "FIT validado" quer dizer estrutura conferida; o clipe fica como "falta testar" até a pessoa
+   dizer se funcionou no editor. A falha de um clipe aparece só nele e não impede os outros. Para Insta360 App e
+   Studio, cada clipe também ganha um GPX alternativo (posição, altitude, horário, FC, cadência e temperatura).
+
+No celular, a navegação mostra a etapa atual por nome e o progresso; botões, seletores e itens recolhíveis têm pelo
+menos 44 px; ao trocar de etapa, o foco vai para o título.
 
 ## Convenção de ajuste (RN03)
 
@@ -46,9 +54,11 @@ npm run build:single   # um único index.html em dist-single/ (abre direto no na
 Teste ponta a ponta (Chrome instalado): `SAMPLES_DIR=/tmp/samples npx vitest run scripts/make-samples.test.ts`
 e depois `SAMPLES_DIR=/tmp/samples node scripts/e2e.mjs` (computador), `scripts/e2e-mobile.mjs` (celular) e
 `scripts/e2e-i18n.mjs` (detecção do idioma, troca no meio do fluxo e telas, relatório e ZIP em inglês e espanhol
-sem texto em português). Os testes ponta a ponta falham com erro na página ou com qualquer requisição externa.
+sem texto em português) e `scripts/e2e-a11y.mjs` (fluxo inteiro a 320 e 390 px nos três idiomas, sem rolagem
+lateral nem conteúdo cortado, alvos de 44 px e foco no título). Os testes ponta a ponta falham com erro na página
+ou com qualquer requisição externa.
 
-No GitHub, `.github/workflows/pages.yml` roda tipos, testes de unidade e os três testes ponta a ponta (Chrome) em
+No GitHub, `.github/workflows/pages.yml` roda tipos, testes de unidade e os quatro testes ponta a ponta (Chrome) em
 toda alteração. A publicação no GitHub Pages só acontece no `main` e só depois que tudo passa.
 
 ## Estrutura
@@ -63,7 +73,9 @@ toda alteração. A publicação no GitHub Pages só acontece no `main` e só de
 - `src/core/destinations.ts` — perfis dos destinos (indicadores esperados, instruções, observações).
 - `src/core/compat.ts` — situação de homologação de cada destino e testes reais registrados.
 - `src/core/report.ts` — relatório legível.
-- `src/ui/*` — interface em 4 etapas com a identidade PaceTake (tokens em `src/styles.css`). Os gráficos da
+- `src/ui/*` — interface em 3 etapas com a identidade PaceTake (tokens em `src/styles.css`): `StepFiles`,
+  `StepCheck` (que usa `ClipTimeEditor` para o início e `ClipSync` para a sincronização) e `StepResult`. As
+  pendências de cada etapa, com causa, prioridade e ação, ficam em `src/ui/project.ts` (`needsFor`). Os gráficos da
   sincronização reduzem as amostras à largura da tela (mínimo e máximo por faixa, em `src/ui/spark.ts`), sem
   alterar os dados usados na geração.
 - `src/config.ts` — endereço público do site e integrações opcionais, todas desligadas sem configuração.

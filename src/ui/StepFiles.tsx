@@ -101,7 +101,7 @@ export function StepFiles(props: Props) {
     <>
       <div className="page-head">
         <div>
-          <h1>{t('Junte atividade e vídeo.')}</h1>
+          <h1 tabIndex={-1}>{t('Junte atividade e vídeo.')}</h1>
           <p className="lead">{t('Escolha seus arquivos e o destino em que vai usar os dados. Nada é enviado: tudo fica neste dispositivo.')}</p>
         </div>
       </div>
@@ -152,7 +152,7 @@ export function StepFiles(props: Props) {
             hint={t('MP4 (DJI, Insta360 plano) ou INSV (Insta360 360°). Até {max} gravações. O app lê só os metadados.', { max: MAX_CLIPS })} onFiles={props.onVideos} />
           <p className="xs muted">{t('Use os vídeos originais da câmera, em velocidade normal. O PaceTake procura sinais de edição nos metadados e avisa quando encontra, mas não consegue comprovar que um vídeo é original.')}</p>
           <p className="xs muted" id="android-gallery-tip">
-            {t('No Android, a galeria entrega o vídeo com um número no lugar do nome original (por exemplo, 1000263193.mp4), e a data e a hora com segundos que estão no nome se perdem. Prefira o gerenciador de arquivos. Se usar a galeria, cole o nome original do arquivo no Diagnóstico.')}
+            {t('No Android, a galeria entrega o vídeo com um número no lugar do nome original (por exemplo, 1000263193.mp4), e a data e a hora com segundos que estão no nome se perdem. Prefira o gerenciador de arquivos. Se usar a galeria, cole o nome original do arquivo na próxima etapa.')}
           </p>
           <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => setShowManual((v) => !v)} aria-expanded={showManual}>
             {showManual ? t('Fechar cadastro manual') : t('+ Cadastrar clipe sem o arquivo')}
@@ -188,9 +188,9 @@ export function StepFiles(props: Props) {
             </div>
           )}
           {notice && <Notice tone="info" title={txLines(notice)} action={<button className="btn small ghost" onClick={() => setNotice(null)}>{t('Ok')}</button>} />}
-          <div className="clip-list">
+          <ul className="clip-list" aria-label={t('Clipes adicionados')}>
             {p.clips.map((c) => (
-              <div key={c.id} className="file-card video">
+              <li key={c.id} className="file-card video">
                 <div className="row between">
                   <span className="name">{c.name}</span>
                   <button className="btn small ghost" onClick={() => props.onRemove(c.id)} aria-label={t('Remover {name}', { name: c.name })}>{t('Remover')}</button>
@@ -210,8 +210,8 @@ export function StepFiles(props: Props) {
                     <span className="xs" style={{ color: 'var(--warn)', flex: '1 1 200px' }}>
                       {!c.confirmed && c.pending?.date && c.pending.time ? t('Lido do arquivo: {when}.', { when: `${String(c.pending.date.d).padStart(2, '0')}/${String(c.pending.date.mo).padStart(2, '0')}/${c.pending.date.y} ${[c.pending.time.h, c.pending.time.mi, c.pending.time.s].map((n) => String(n).padStart(2, '0')).join(':')}` }) + ' ' : ''}
                       {!c.confirmed && c.pending?.review
-                        ? t('Pode ser a data da cópia: confira o dia e o horário no app da câmera, no diagnóstico.')
-                        : t('Falta {what}: você informa no diagnóstico, a próxima etapa.', { what: missingWords(c) })}
+                        ? t('Pode ser a data da cópia: confira o dia e o horário no app da câmera, na próxima etapa.')
+                        : t('Falta {what}: você informa na próxima etapa.', { what: missingWords(c) })}
                       {c.metaStatus === 'failed' && c.meta?.error ? ` (${tx(c.meta.error)})` : ''}
                     </span>
                     <button className="btn small" onClick={() => props.runAction({ kind: 'clip', clipId: c.id })}>{!c.confirmed && c.pending?.review ? t('Conferir agora') : t('Informar agora')}</button>
@@ -219,18 +219,18 @@ export function StepFiles(props: Props) {
                 )}
                 <div><StatusPill status={statuses.get(c.id)!} /></div>
                 {destinationMismatch(c, p.destination) && <span className="xs" style={{ color: 'var(--warn)' }}>{destinationMismatch(c, p.destination)}</span>}
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       </div>
 
-      <NeedsPanel needs={props.nextNeeds} attempted={props.attempted} target={t('Diagnóstico')} onAction={props.runAction} />
+      <NeedsPanel needs={props.nextNeeds} attempted={props.attempted} target={t('Conferir sincronização')} onAction={props.runAction} />
       <div className="footer-bar" style={{ margin: '0 -24px -24px' }}>
         <span className="small muted">
-          {p.clips.length === 0 ? t('Adicione os vídeos para conferir os horários.') : t('Próximo: conferir o início de cada vídeo.')}
+          {p.clips.length === 0 ? t('Adicione os vídeos para conferir os horários.') : t('Próximo: conferir o início de cada vídeo e a sincronização.')}
         </span>
-        <button className="btn primary" onClick={() => props.go(1)}>{t('Ver diagnóstico')}</button>
+        <button className="btn primary" onClick={() => props.go(1)}>{t('Conferir sincronização')}</button>
       </div>
     </>
   );

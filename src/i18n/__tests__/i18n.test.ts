@@ -81,12 +81,12 @@ describe('traduções', () => {
     const fixed = t('Não foi possível ler o arquivo.');
     const built = t('O FIT tem {n} sessões (multiesporte). Nesta versão, use uma atividade com uma única sessão.', { n: 3 });
     const nested = t('{v} (nome do arquivo)', { v: '12/09/2026 12:07:37' });
-    const lines = [t('{n} arquivo(s) ignorado(s): use MP4, MOV, INSV, LRV ou LRF.', { n: 2 }), t('Nesta versão, um projeto aceita até {max} clipes.', { max: 10 })].join('\n');
+    const lines = [t('Formato não aceito, arquivo(s) ignorado(s): {names}. Use os vídeos da câmera em MP4, MOV ou INSV (LRV e LRF são agrupados à gravação).', { names: 'a.avi, b.mkv' }), t('Nesta versão, um projeto aceita até {max} clipes.', { max: 10 })].join('\n');
     setLang('en');
     expect(tx(fixed)).toBe('The file could not be read.');
     expect(tx(built)).toBe('The FIT file has 3 sessions (multisport). In this version, use an activity with a single session.');
     expect(tx(nested)).toBe('12/09/2026 12:07:37 (file name)');
-    expect(txLines(lines)).toBe('2 file(s) ignored: use MP4, MOV, INSV, LRV or LRF.\nIn this version, a project takes up to 10 clips.');
+    expect(txLines(lines)).toBe('Format not accepted, file(s) ignored: a.avi, b.mkv. Use the camera videos in MP4, MOV or INSV (LRV and LRF are grouped with their recording).\nIn this version, a project takes up to 10 clips.');
     const enBuilt = tx(built);
     setLang('es');
     expect(tx(enBuilt)).toBe('El FIT tiene 3 sesiones (multideporte). En esta versión, usa una actividad con una sola sesión.');

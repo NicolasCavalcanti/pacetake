@@ -71,6 +71,7 @@ export function FootageNotice({ clip, onConfirm }: { clip: Clip; onConfirm: () =
 export function NeedsPanel({ needs, attempted, target, onAction }: { needs: Need[]; attempted: boolean; target: string; onAction: (a: NeedAction) => void }) {
   if (!needs.length) return null;
   const blocking = needs.some((n) => n.blocking);
+  const mixed = blocking && needs.some((n) => !n.blocking);
   const alert = attempted && blocking;
   return (
     <div id="next-needs" tabIndex={-1} className={`needs ${blocking ? 'blocking' : ''} ${alert ? 'attempted' : ''}`} role={alert ? 'alert' : 'status'}>
@@ -78,7 +79,12 @@ export function NeedsPanel({ needs, attempted, target, onAction }: { needs: Need
       <ul>
         {needs.map((n) => (
           <li key={n.key} className={n.blocking ? 'b' : 's'}>
-            <span>{n.text}</span>
+            <span>
+              {/* prioridade em texto, não só na cor, quando a lista mistura os dois tipos (RF-10, RNF-04) */}
+              {mixed && <><span className={`need-tag ${n.blocking ? 'b' : 's'}`}>{n.blocking ? t('Resolva para seguir') : t('Não impede seguir')}</span>{' '}</>}
+              {n.clip && <strong className="need-clip">{n.clip}: </strong>}
+              {n.text}
+            </span>
             {n.action && <button type="button" className={`btn small ${n.blocking ? '' : 'ghost'}`} onClick={() => onAction(n.action!.run)}>{n.action.label}</button>}
           </li>
         ))}

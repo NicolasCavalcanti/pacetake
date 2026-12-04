@@ -16,13 +16,14 @@ Leva uns 15 minutos por destino. A ordem sugerida começa pelo Insta360 App, que
 
 ## 1. Preparar os arquivos no PaceTake
 
-1. Escolha o destino que vai testar.
-2. Adicione o FIT e os vídeos.
-3. Em cada clipe, confira se o início tem data, hora **com segundos** e fuso. Compare com o nome original do arquivo.
-4. Na sincronização, confira um acontecimento (a parada ou o sprint) no gráfico. Se o vídeo estiver adiantado ou
-   atrasado, ajuste o Δ e anote o valor usado.
-5. Gere os arquivos e baixe o `.fit` de cada clipe. No Insta360 App e no Studio, guarde também o `.gpx`.
-6. Se baixar o ZIP, extraia antes de importar. Os editores não abrem ZIP.
+1. Em **Adicionar arquivos**, escolha o destino que vai testar e adicione o FIT e os vídeos.
+2. Em **Conferir sincronização**, confira se o início de cada clipe tem data, hora **com segundos** e fuso.
+   Compare com o nome original do arquivo.
+3. Ainda ali, confira um acontecimento (a parada ou o sprint) no gráfico do clipe. Se o vídeo estiver adiantado
+   ou atrasado, ajuste o Δ e anote o valor usado.
+4. Toque em **Gerar arquivos**. Em **Baixar e usar**, baixe o `.fit` de cada clipe. No Insta360 App e no Studio,
+   guarde também o `.gpx`.
+5. Se baixar o ZIP, extraia antes de importar. Os editores não abrem ZIP.
 
 ## 2. Importar no editor
 
@@ -59,7 +60,7 @@ Se o PaceTake avisou que o clipe é parcial, o trecho sem dados deve ficar sem i
 
 ## 4. Registrar o resultado
 
-1. No resultado do PaceTake, responda "Funcionou no …?" em cada clipe testado. A resposta fica só no navegador e
+1. Em **Baixar e usar**, responda "Funcionou no …?" em cada clipe testado. A resposta fica só no navegador e
    aparece no manifesto do ZIP.
 2. Anote os campos da tabela de [como registrar um teste](HOMOLOGACAO.md#como-registrar-um-teste).
 3. Guarde capturas do editor nos três pontos. Para o registro público, recorte mapa, rota, nomes e qualquer

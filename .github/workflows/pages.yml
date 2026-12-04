@@ -46,6 +46,8 @@ jobs:
         run: node scripts/e2e-mobile.mjs
       - name: Ponta a ponta nos três idiomas
         run: node scripts/e2e-i18n.mjs
+      - name: Celular e acessibilidade (320 e 390 px, três idiomas)
+        run: node scripts/e2e-a11y.mjs
       - name: Capturas de tela da falha
         if: failure()
         uses: actions/upload-artifact@v4

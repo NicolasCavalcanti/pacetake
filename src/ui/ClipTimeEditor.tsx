@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
-import { DESTINATIONS, destinationById } from '../core/destinations';
+import { useRef, useState } from 'react';
+import { destinationById } from '../core/destinations';
 import { SPORT_LABEL } from '../core/fit';
 import { COMMON_ZONES, fmtDateBR, fmtTimeHMS, parseDateBR, parseTimeHMS, zoneForOffset, zoneLabel, type StartSource } from '../core/startTime';
-import { INDICATOR_LABEL, type DestinationId } from '../core/types';
+import { INDICATOR_LABEL } from '../core/types';
 import { fmtDur, fmtInstant, fmtOffset, listTimeZones, parseDur, resolveLocal, tzOffsetMinutes } from '../core/time';
-import { FootageNotice, NeedsPanel, Notice, Pill, StatusPill } from './common';
+import { FootageNotice, Notice, Pill } from './common';
 import { TimeHelp } from './TimeHelp';
 import { isGalleryPickerName, parseCameraName, wallFromOriginalName } from '../core/naming';
-import { destinationMismatch, isTimed, originLabel, type Clip } from './model';
+import { destinationMismatch, originLabel, type Clip } from './model';
 import {
-  applyDraft, applyZoneToPending, canRestore, coverageOf, editorBase, editorSig, initialDraft, isBlocked, liveDraft, localTimeIssue, needsOnlyZone, noneText,
-  pendingText, restoreExtracted, type DraftField, type StepCtx, type TimeDraft,
+  applyDraft, applyZoneToPending, canRestore, coverageOf, editorBase, editorSig, initialDraft, liveDraft, localTimeIssue, needsOnlyZone, noneText,
+  restoreExtracted, type DraftField, type StepCtx, type TimeDraft,
 } from './project';
 import { fmtInt, t, tk, tx } from '../i18n';
 
@@ -39,124 +39,99 @@ const DURATION_SOURCE = { metadados: tk('metadados'), manual: tk('manual') } as 
 const refInstant = (p: StepCtx['p'], c?: Clip) =>
   p.activity?.sessionStart ?? (c?.pending?.date ? Date.UTC(c.pending.date.y, c.pending.date.mo - 1, c.pending.date.d, 12) : Date.now());
 
-export function StepDiagnosis(props: StepCtx & { onFit: (f: File) => void }) {
-  const { p, update, statuses } = props;
+/** Lista curta: os primeiros itens e quantos ficaram de fora (atividades longas podem ter milhares). */
+function shortList(items: string[], max = 8): string {
+  return items.length <= max ? items.join(', ') : `${items.slice(0, max).join(', ')} ${t('e mais {n}', { n: items.length - max })}`;
+}
+
+/**
+ * Atividade na conferência: resumo numa linha e detalhes técnicos recolhidos, para quem quer conferir (RF-09).
+ * Sem atividade, oferece escolher o FIT ali mesmo.
+ */
+export function ActivityCard({ p, update, onFit }: StepCtx & { onFit: (f: File) => void }) {
   const act = p.activity;
   const dest = p.destination ? destinationById(p.destination) : null;
-  const sel = p.clips.find((c) => c.id === p.focusClipId) ?? p.clips.find((c) => !isTimed(c)) ?? p.clips[0];
-  // fixa a seleção: aplicar o horário não faz o editor pular para outro clipe
-  useEffect(() => { if (sel && sel.id !== p.focusClipId) update((x) => ({ ...x, focusClipId: sel.id })); }, [sel?.id, p.focusClipId, update]);
-  const [bulkTz, setBulkTz] = useState('');
-  const onlyZone = p.clips.filter(needsOnlyZone);
-  const actZone = act && act.localOffsetMin !== undefined ? zoneForOffset(act.localOffsetMin, act.sessionStart) : null;
   const fitRef = useRef<HTMLInputElement>(null);
-  const blocked = isBlocked(props.nextNeeds);
-
+  if (!act) {
+    return (
+      <div className="card stack-sm" id="sec-activity">
+        <span className="kind activity">{t('Atividade FIT')}</span>
+        {p.fitLoading ? <Notice tone="info" title={t('Lendo a atividade…')}>{t('Conferindo estrutura, sessão e registros.')}</Notice> : (
+          <>
+            {p.fitError
+              ? <Notice tone="error" title={t('Não foi possível usar este arquivo.')}>{tx(p.fitError.message)}{p.fitError.detail && <div className="xs muted">{t('Detalhe: {detail}', { detail: tx(p.fitError.detail) })}</div>}</Notice>
+              : <p className="small muted">{t('Ainda não selecionada. Você pode informar os horários dos vídeos agora; a atividade é necessária para sincronizar.')}</p>}
+            <input ref={fitRef} type="file" className="sr-only" tabIndex={-1} aria-hidden="true"
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) onFit(f); e.target.value = ''; }} />
+            <button className="btn" style={{ justifySelf: 'start' }} onClick={() => fitRef.current?.click()}>{t('Selecionar arquivo FIT')}</button>
+          </>
+        )}
+      </div>
+    );
+  }
+  const sport = SPORT_LABEL[act.sport] ? t(SPORT_LABEL[act.sport]) : act.sport;
   return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>{t('Confira os horários.')}</h1>
-          <p className="lead">{t('O início de cada vídeo vem dos metadados. Só pedimos o que não foi possível ler.')}</p>
+    <div className="card stack-sm" id="sec-activity">
+      <div className="row between">
+        <span className="kind activity">{t('Atividade FIT')}</span>
+        <span className="small muted" style={{ overflowWrap: 'anywhere' }}>{act.fileName}</span>
+      </div>
+      <span className="num">{sport} · {fmtInstant(act.sessionStart, p.timeZone, true)} – {fmtInstant(act.sessionEnd, p.timeZone)} · {fmtDur(act.elapsedS, true)}</span>
+      <div className="row" style={{ gap: 6 }}>
+        {act.indicators.map((i) => <Pill key={i.key} tone={dest?.indicators.includes(i.key) ? 'info' : 'neutral'}>{t(INDICATOR_LABEL[i.key])}</Pill>)}
+      </div>
+      {act.warnings.map((w) => <Notice key={w} tone="warn" title={t('Atenção')}>{tx(w)}</Notice>)}
+      <details>
+        <summary>{t('Detalhes da atividade')}</summary>
+        <div className="stack-sm" style={{ marginTop: 8 }}>
+          <table className="kv num"><tbody>
+            <tr><td>{t('Esporte')}</td><td>{sport}</td></tr>
+            <tr><td>{t('Início')}</td><td>{fmtInstant(act.sessionStart, p.timeZone, true)}</td></tr>
+            <tr><td>{t('Fim')}</td><td>{fmtInstant(act.sessionEnd, p.timeZone, true)}</td></tr>
+            <tr><td>{t('Tempo decorrido')}</td><td>{fmtDur(act.elapsedS, true)}</td></tr>
+            <tr><td>{t('Tempo ativo')}</td><td>{act.timerS !== undefined ? fmtDur(act.timerS, true) : t('não informado')}</td></tr>
+            <tr><td>{t('Registros')}</td><td>{t('{n} (a cada ~{s} s)', { n: fmtInt(act.records.length), s: act.medianIntervalS })}</td></tr>
+            <tr><td>{t('Pausas')}</td><td>{act.pauses.length ? shortList(act.pauses.map((x) => `${fmtInstant(x.start, p.timeZone)} (${fmtDur((x.end - x.start) / 1000)})`)) : t('nenhuma')}</td></tr>
+            <tr><td>{t('Intervalos sem amostras')}</td><td>{act.gaps.length ? shortList(act.gaps.map((g) => `${fmtInstant(g.start, p.timeZone)} (${fmtDur((g.end - g.start) / 1000)})`)) : t('nenhum')}</td></tr>
+          </tbody></table>
+          {dest && <span className="xs muted">{t('Presença no FIT não garante exibição no {dest}; a confirmação vem do teste no destino.', { dest: dest.label })}</span>}
+          <label className="field">{t('Fuso de exibição dos horários')}
+            <ZoneSelect value={p.timeZone} onChange={(v) => update((x) => ({ ...x, timeZone: v }))} at={act.sessionStart} />
+          </label>
+          <span className="xs muted">{t('Só muda como os horários aparecem; não altera nenhum instante nem o ajuste.')}</span>
         </div>
-        <label className="field" style={{ minWidth: 220 }}>{t('Destino')}
-          <select id="dest-select" value={p.destination ?? ''} onChange={(e) => update((x) => ({ ...x, destination: e.target.value as DestinationId }))}>
-            <option value="" disabled>{t('Escolha o destino')}</option>
-            {DESTINATIONS.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-          </select>
+      </details>
+    </div>
+  );
+}
+
+/** Clipes em que só falta o fuso: um único campo resolve todos (CA-04). */
+export function BulkZone({ p, update, drafts, setDraft }: StepCtx) {
+  const [bulkTz, setBulkTz] = useState('');
+  const act = p.activity;
+  const onlyZone = p.clips.filter(needsOnlyZone);
+  if (!onlyZone.length) return null;
+  const actZone = act && act.localOffsetMin !== undefined ? zoneForOffset(act.localOffsetMin, act.sessionStart) : null;
+  return (
+    <div className="notice warn stack-sm" id="bulk-zone">
+      <strong>{onlyZone.length === 1 ? t('Falta só o fuso de 1 clipe.') : t('Falta só o fuso de {n} clipes.', { n: onlyZone.length })}</strong>
+      <span className="small">{t('Data e horário foram lidos dos metadados. Informe em qual fuso a câmera gravou; o restante não precisa ser digitado.')}</span>
+      <div className="row" style={{ alignItems: 'end' }}>
+        <label className="field" style={{ flex: 1, minWidth: 0 }}>{t('Fuso da gravação')}
+          <ZoneSelect value={bulkTz} onChange={setBulkTz} at={refInstant(p, onlyZone[0])} />
         </label>
+        <button className="btn" disabled={!bulkTz} onClick={() => {
+          const r = applyZoneToPending(p, bulkTz, drafts);
+          update(() => r.p);
+          for (const id of Object.keys(drafts)) if (!(id in r.drafts)) setDraft(id, null);
+        }}>{t('Aplicar')}</button>
       </div>
-
-      <div className="grid-side">
-        <div className="stack side-info">
-          {act ? (
-            <div className="card stack-sm" id="sec-activity">
-              <span className="kind activity">{t('Atividade FIT')}</span>
-              <strong style={{ overflowWrap: 'anywhere' }}>{act.fileName}</strong>
-              <table className="kv num"><tbody>
-                <tr><td>{t('Esporte')}</td><td>{SPORT_LABEL[act.sport] ? t(SPORT_LABEL[act.sport]) : act.sport}</td></tr>
-                <tr><td>{t('Início')}</td><td>{fmtInstant(act.sessionStart, p.timeZone, true)}</td></tr>
-                <tr><td>{t('Fim')}</td><td>{fmtInstant(act.sessionEnd, p.timeZone, true)}</td></tr>
-                <tr><td>{t('Tempo decorrido')}</td><td>{fmtDur(act.elapsedS, true)}</td></tr>
-                <tr><td>{t('Tempo ativo')}</td><td>{act.timerS !== undefined ? fmtDur(act.timerS, true) : t('não informado')}</td></tr>
-                <tr><td>{t('Registros')}</td><td>{t('{n} (a cada ~{s} s)', { n: fmtInt(act.records.length), s: act.medianIntervalS })}</td></tr>
-                <tr><td>{t('Pausas')}</td><td>{act.pauses.length ? act.pauses.map((x) => `${fmtInstant(x.start, p.timeZone)} (${fmtDur((x.end - x.start) / 1000)})`).join(', ') : t('nenhuma')}</td></tr>
-                <tr><td>{t('Intervalos sem amostras')}</td><td>{act.gaps.length ? act.gaps.map((g) => `${fmtInstant(g.start, p.timeZone)} (${fmtDur((g.end - g.start) / 1000)})`).join(', ') : t('nenhum')}</td></tr>
-              </tbody></table>
-              <div className="stack-sm">
-                <span className="small muted">{t('Indicadores encontrados')}</span>
-                <div className="row" style={{ gap: 6 }}>
-                  {act.indicators.map((i) => <Pill key={i.key} tone={dest?.indicators.includes(i.key) ? 'info' : 'neutral'}>{t(INDICATOR_LABEL[i.key])}</Pill>)}
-                </div>
-                {dest && <span className="xs muted">{t('Presença no FIT não garante exibição no {dest}; a confirmação vem do teste no destino.', { dest: dest.label })}</span>}
-              </div>
-              {act.warnings.map((w) => <Notice key={w} tone="warn" title={t('Atenção')}>{tx(w)}</Notice>)}
-              <label className="field" style={{ marginTop: 8 }}>{t('Fuso de exibição dos horários')}
-                <ZoneSelect value={p.timeZone} onChange={(v) => update((x) => ({ ...x, timeZone: v }))} at={act.sessionStart} />
-              </label>
-              <span className="xs muted">{t('Só muda como os horários aparecem; não altera nenhum instante nem o ajuste.')}</span>
-            </div>
-          ) : (
-            <div className="card stack-sm" id="sec-activity">
-              <span className="kind activity">{t('Atividade FIT')}</span>
-              {p.fitLoading ? <Notice tone="info" title={t('Lendo a atividade…')}>{t('Conferindo estrutura, sessão e registros.')}</Notice> : (
-                <>
-                  {p.fitError
-                    ? <Notice tone="error" title={t('Não foi possível usar este arquivo.')}>{tx(p.fitError.message)}{p.fitError.detail && <div className="xs muted">{t('Detalhe: {detail}', { detail: tx(p.fitError.detail) })}</div>}</Notice>
-                    : <p className="small muted">{t('Ainda não selecionada. Você pode informar os horários dos vídeos agora; a atividade é necessária para sincronizar.')}</p>}
-                  <input ref={fitRef} type="file" className="sr-only" tabIndex={-1} aria-hidden="true"
-                    onChange={(e) => { const f = e.target.files?.[0]; if (f) props.onFit(f); e.target.value = ''; }} />
-                  <button className="btn" style={{ justifySelf: 'start' }} onClick={() => fitRef.current?.click()}>{t('Selecionar arquivo FIT')}</button>
-                </>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="stack side-main">
-          {onlyZone.length > 0 && (
-            <div className="notice warn stack-sm" role="status">
-              <strong>{onlyZone.length === 1 ? t('Falta só o fuso de 1 clipe.') : t('Falta só o fuso de {n} clipes.', { n: onlyZone.length })}</strong>
-              <span className="small">{t('Data e horário foram lidos dos metadados. Informe em qual fuso a câmera gravou; o restante não precisa ser digitado.')}</span>
-              <div className="row" style={{ alignItems: 'end' }}>
-                <label className="field" style={{ flex: 1, minWidth: 220 }}>{t('Fuso da gravação')}
-                  <ZoneSelect value={bulkTz} onChange={setBulkTz} at={refInstant(p, onlyZone[0])} />
-                </label>
-                <button className="btn" disabled={!bulkTz} onClick={() => {
-                  const r = applyZoneToPending(p, bulkTz, props.drafts);
-                  update(() => r.p);
-                  for (const id of Object.keys(props.drafts)) if (!(id in r.drafts)) props.setDraft(id, null);
-                }}>{t('Aplicar')}</button>
-              </div>
-              {act && actZone && !bulkTz && (
-                <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => setBulkTz(actZone)}>
-                  {t('Usar o fuso registrado na atividade ({off})', { off: fmtOffset(act.localOffsetMin!) })}
-                </button>
-              )}
-            </div>
-          )}
-          <div className="clip-list" role="list">
-            {p.clips.map((c) => (
-              <button key={c.id} className="clip-item" aria-pressed={c.id === sel?.id} onClick={() => update((x) => ({ ...x, focusClipId: c.id }))} role="listitem">
-                <span className="row between"><span className="n">{c.name}</span><StatusPill status={statuses.get(c.id)!} /></span>
-                <span className="small muted num">
-                  {c.confirmed && !c.editing ? `${fmtInstant(c.confirmed.startMs, c.confirmed.timeZone, true)} (${fmtOffset(tzOffsetMinutes(c.confirmed.timeZone, c.confirmed.startMs))})` : c.pending?.date && c.pending.time && !c.editing ? `${t('Lido do arquivo: {when}', { when: `${fmtDateBR(c.pending.date)} ${fmtTimeHMS(c.pending.time)}` })} · ${pendingText(c)}` : pendingText(c).replace(/^./, (m) => m.toUpperCase())}
-                  {c.durationS ? ` · ${fmtDur(c.durationS)}` : ''}
-                </span>
-              </button>
-            ))}
-          </div>
-          {sel && <ClipTimeEditor key={editorSig(sel)} {...props} clip={sel} />}
-        </div>
-      </div>
-
-      <NeedsPanel needs={props.nextNeeds} attempted={props.attempted} target={t('Sincronização')} onAction={props.runAction} />
-      <div className="footer-bar" style={{ margin: '0 -24px -24px' }}>
-        <button className="btn ghost" onClick={() => props.setStep(0)}>{t('Voltar')}</button>
-        <span className="small muted">{blocked ? t('Resolva os itens acima para sincronizar.') : t('Horários digitados são aplicados ao continuar.')}</span>
-        <button className="btn primary" onClick={() => props.go(2)}>{t('Sincronizar')}</button>
-      </div>
-    </>
+      {act && actZone && !bulkTz && (
+        <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => setBulkTz(actZone)}>
+          {t('Usar o fuso registrado na atividade ({off})', { off: fmtOffset(act.localOffsetMin!) })}
+        </button>
+      )}
+    </div>
   );
 }
 

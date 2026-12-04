@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { deltaPhrase, effectiveDelta, eventDelta, noneText, type StepCtx } from './project';
-import { destinationById } from '../core/destinations';
 import { activityWindow, sampleAt, samplesInWindow, type Coverage, type Span } from '../core/engine';
 import { fmtDelta, fmtDur, fmtSpan, fmtInstant, parseDur } from '../core/time';
 import { INDICATOR_LABEL, type Activity, type Interval } from '../core/types';
-import { Axis, FootageNotice, NeedsPanel, Notice, Pill, StatusPill } from './common';
+import { Axis, FootageNotice, Notice, Pill } from './common';
 import { isTimed, type Clip } from './model';
 import { decimateMinMax, minMax, sparkPath } from './spark';
 import { fmtDec, t, tk, tx } from '../i18n';
@@ -27,70 +26,23 @@ function ticksFor(start: number, end: number, fmt: (t: number) => string, n = 5)
   return Array.from({ length: n }, (_, i) => ({ pos: i / (n - 1), label: fmt(start + ((end - start) * i) / (n - 1)) }));
 }
 
-export function StepSync(props: StepCtx) {
-  const { p, update, statuses, coverages } = props;
-  const act = p.activity!;
-  const dest = destinationById(p.destination!);
-  const timed = p.clips.filter(isTimed).sort((a, b) => a.confirmed!.startMs - b.confirmed!.startMs);
-  const sel = timed.find((c) => c.id === p.focusClipId) ?? timed[0];
-  const setSelId = (id: string) => update((x) => ({ ...x, focusClipId: id }));
-
-  // lacunas e sobreposições entre clipes (RN04), no relógio da câmera
-  const relations: string[] = [];
+/** Lacunas e sobreposições entre clipes (RN04), no relógio da câmera. */
+export function clipRelations(timed: Clip[]): string[] {
+  const out: string[] = [];
   for (let i = 1; i < timed.length; i++) {
     const prevEnd = timed[i - 1].confirmed!.startMs + timed[i - 1].durationS! * 1000;
     const gap = (timed[i].confirmed!.startMs - prevEnd) / 1000;
-    if (gap < -0.5) relations.push(t('{a} e {b} se sobrepõem em {d}.', { a: timed[i - 1].name, b: timed[i].name, d: fmtDur(-gap) }));
-    else if (gap > 0.5) relations.push(t('Intervalo de {d} entre {a} e {b}.', { a: timed[i - 1].name, b: timed[i].name, d: fmtDur(gap) }));
+    if (gap < -0.5) out.push(t('{a} e {b} se sobrepõem em {d}.', { a: timed[i - 1].name, b: timed[i].name, d: fmtDur(-gap) }));
+    else if (gap > 0.5) out.push(t('Intervalo de {d} entre {a} e {b}.', { a: timed[i - 1].name, b: timed[i].name, d: fmtDur(gap) }));
   }
-
-  return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>{t('Coloque os dados no tempo certo.')}</h1>
-          <p className="lead">{t('Confira a atividade e cada clipe antes de gerar o arquivo FIT.')}</p>
-        </div>
-        <Pill tone="neutral">{t('Destino: {dest}', { dest: dest.label })}</Pill>
-      </div>
-
-      <Overview {...props} timed={timed} sel={sel} onSelect={setSelId} />
-      {relations.map((r) => <p key={r} className="small muted">{r}</p>)}
-
-      <div className="grid-side">
-        <div className="stack">
-          <DeltaCard {...props} />
-          <div className="clip-list">
-            {timed.map((c) => {
-              const cov = coverages.get(c.id);
-              return (
-                <button key={c.id} className="clip-item" aria-pressed={c.id === sel?.id} onClick={() => setSelId(c.id)}>
-                  <span className="row between"><span className="n">{c.name}</span><StatusPill status={statuses.get(c.id)!} /></span>
-                  <span className="small muted num">{fmtInstant(c.confirmed!.startMs, c.confirmed!.timeZone)} · {fmtDur(c.durationS!)} · {t('ajuste {d}', { d: fmtDelta(effectiveDelta(p, c)) })}{c.deltaOverride !== null ? t(' (exceção)') : ''}</span>
-                  {cov?.status === 'partial' && <span className="xs">{t('Dados de {from} a {to}', { from: fmtDur(cov.coveredFromS), to: fmtDur(cov.coveredToS) })}</span>}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        {sel && <ClipSync key={sel.id} {...props} clip={sel} cov={coverages.get(sel.id) ?? null} />}
-      </div>
-
-      <NeedsPanel needs={props.nextNeeds} attempted={props.attempted} target={t('Resultado')} onAction={props.runAction} />
-      <div className="footer-bar" style={{ margin: '0 -24px -24px' }}>
-        <button className="btn ghost" onClick={() => props.setStep(1)}>{t('Voltar')}</button>
-        <span className="small muted">{t('O FIT será preparado para {dest}. Depois, importe-o junto ao vídeo no destino.', { dest: dest.label })}</span>
-        <button className="btn primary" onClick={() => props.go(3)}>{t('Revisar e gerar')}</button>
-      </div>
-    </>
-  );
+  return out;
 }
 
 /**
  * Visão geral no relógio da atividade (RF-04): cada clipe aparece na janela que de fato será consultada,
  * com o próprio ajuste (global ou exceção). É o mesmo cálculo usado na geração.
  */
-function Overview({ p, timed, sel, onSelect }: StepCtx & { timed: Clip[]; sel?: Clip; onSelect: (id: string) => void }) {
+export function Overview({ p, timed, sel, onSelect, notes = [] }: StepCtx & { timed: Clip[]; sel?: Clip; onSelect: (id: string) => void; notes?: string[] }) {
   const act = p.activity!;
   const wins = timed.map((c) => ({ c, d: effectiveDelta(p, c), w: activityWindow({ startMs: c.confirmed!.startMs, durationS: c.durationS!, deltaS: effectiveDelta(p, c) }) }));
   let lo = act.periodStart, hi = act.periodEnd;
@@ -133,17 +85,18 @@ function Overview({ p, timed, sel, onSelect }: StepCtx & { timed: Clip[]; sel?: 
         <span><i style={{ background: 'repeating-linear-gradient(135deg, var(--hatch) 0 3px, transparent 3px 6px)' }} />{t('Sem dados')}</span>
         {wins.some(({ c }) => c.deltaOverride !== null) && <span>{t('* clipe com ajuste próprio (exceção)')}</span>}
       </div>
+      {notes.length > 0 && <ul className="plain small muted">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
     </section>
   );
 }
 
-function DeltaCard({ p, update }: StepCtx) {
+export function DeltaCard({ p, update }: StepCtx) {
   const [deltaText, setDeltaText] = useState(String(p.globalDelta));
   useEffect(() => setDeltaText(String(p.globalDelta)), [p.globalDelta]);
   const applyGlobal = (v: number) => update((x) => ({ ...x, globalDelta: v }));
   const overrides = p.clips.filter((c) => isTimed(c) && c.deltaOverride !== null).length;
   return (
-    <div className="card stack-sm">
+    <div className="card stack-sm" id="delta-card">
       <h3>{t('Ajuste entre relógios')}</h3>
       <p className="small muted">{t('Δ = horário da câmera − horário da atividade, no mesmo acontecimento. Positivo: câmera adiantada.')}</p>
       <label className="field">{t('Ajuste global (segundos)')}
@@ -235,7 +188,8 @@ function IndicatorRows({ cov }: { cov: Coverage }) {
   );
 }
 
-function ClipSync({ p, update, updateClip, setStep, clip, cov }: StepCtx & { clip: Clip; cov: Coverage | null }) {
+/** Clipe com início aplicado: cobertura, gráfico, indicadores, conferência por acontecimento e exceção de ajuste. */
+export function ClipSync({ p, update, updateClip, clip, cov }: StepCtx & { clip: Clip; cov: Coverage | null }) {
   const act = p.activity!;
   const delta = effectiveDelta(p, clip);
   const D = clip.durationS!;
@@ -260,15 +214,16 @@ function ClipSync({ p, update, updateClip, setStep, clip, cov }: StepCtx & { cli
   const ev = eventDelta(camT, actT, { startMs: C, durationS: D }, tz);
 
   return (
-    <div className="card stack">
+    <div className="card stack" id="clip-sync">
       <div className="row between">
         <div>
           <span className="kind video">{t('Clipe de vídeo')}</span>
           <h3 style={{ overflowWrap: 'anywhere' }}>{clip.name}</h3>
         </div>
-        <div className="stack-sm" style={{ justifyItems: 'end' }}>
+        <div className="stack-sm clip-sync-start">
           <span className="small muted num">{t('Início {start} · janela na atividade {from} – {to}', { start: fmtInstant(C, tz, true), from: fmtInstant(w.start, tz), to: fmtInstant(w.end, tz) })}</span>
-          <button className="btn small" onClick={() => { update((x) => ({ ...x, focusClipId: clip.id, clips: x.clips.map((c) => (c.id === clip.id ? { ...c, editing: true } : c)) })); setStep(1); }}>{t('Alterar data ou horário')}</button>
+          {/* corrigir o início abre o formulário ali mesmo, só deste clipe (RF-09) */}
+          <button className="btn small" onClick={() => updateClip(clip.id, (c) => ({ ...c, editing: true }))}>{t('Alterar data ou horário')}</button>
         </div>
       </div>
 

@@ -1,4 +1,5 @@
-// Fluxo completo no computador, começando sem destino e sem FIT (caso relatado: o diagnóstico precisa abrir).
+// Fluxo completo no computador, começando sem destino e sem FIT (caso relatado: a conferência precisa abrir).
+// Jornada em três etapas (RF-09): Adicionar arquivos, Conferir sincronização, Baixar e usar.
 import { chromium } from 'playwright-core';
 import { readdirSync, mkdirSync, readFileSync } from 'node:fs';
 const S = process.env.SAMPLES_DIR || '/tmp/samples';
@@ -17,52 +18,61 @@ await page.goto('file://' + process.cwd() + '/dist-single/index.html');
 const shot = (n) => page.screenshot({ path: `${OUT}/${theme}-${n}.png`, fullPage: true });
 const must = async (cond, msg) => { if (!(await cond)) throw new Error('Falhou: ' + msg); };
 const needs = page.locator('#next-needs');
+const footer = page.locator('.footer-bar');
+const panel = page.locator('#clip-panel');
+const item = (name) => page.locator('.clip-item', { hasText: name });
 
-// 1. Só os vídeos: sem destino e sem FIT o diagnóstico tem de abrir
+// 1. Só os vídeos: sem destino e sem FIT a conferência tem de abrir
+await must(page.locator('nav.steps li').count().then((n) => n === 3), 'três etapas na navegação');
 const vids = readdirSync(S).filter((f) => !f.endsWith('.fit')).map((f) => `${S}/${f}`);
 await page.setInputFiles('#vid-any', vids);
 await page.waitForTimeout(500);
 await shot('1-arquivos');
 console.log('arquivos, pendências:', await needs.innerText());
-await page.getByRole('button', { name: 'Ver diagnóstico' }).click();
-await page.getByRole('heading', { name: 'Confira os horários.' }).waitFor();
+await footer.getByRole('button', { name: 'Conferir sincronização' }).click();
+await page.getByRole('heading', { name: 'Confira a sincronização.' }).waitFor();
+await must(page.evaluate(() => document.activeElement?.tagName === 'H1'), 'foco no título da etapa');
 
-// 2. Tentar sincronizar mostra o que falta, com botões
-await page.getByRole('button', { name: 'Sincronizar' }).click();
+// 2. Tentar gerar mostra o que falta, com causa, clipe e botão
+await footer.getByRole('button', { name: 'Gerar arquivos' }).click();
 await must(needs.evaluate((el) => el.classList.contains('attempted')), 'lista do que falta em destaque');
+await must(needs.innerText().then((t) => t.includes('clipe_celular.mp4: não foi possível ler os metadados deste arquivo')), 'causa do clipe sem metadados');
 await shot('2a-faltando');
-console.log('diagnóstico, pendências:', await needs.innerText());
+console.log('conferência, pendências:', await needs.innerText());
 await needs.getByRole('button', { name: 'Escolher destino' }).click();
 await must(page.evaluate(() => document.activeElement?.id === 'dest-select'), 'foco no seletor de destino');
 await page.selectOption('#dest-select', 'mimo');
 await page.locator('#sec-activity input[type=file]').setInputFiles(`${S}/Zepp20261128114129.fit`);
 await page.waitForSelector('#sec-activity >> text=Zepp20261128114129.fit');
 // o horário lido fica editável; trocar e depois aplicar o fuso em lote mantém o que foi digitado
-await page.locator('.clip-item', { hasText: 'DJI_20261128121500_0002' }).click();
+await item('DJI_20261128121500_0002').click();
 // filmagem original por clipe (RF-05): só o clipe gravado a 120 qps mostra o aviso, e nenhuma pergunta vale para todos
 await must(page.locator('#clip-editor').innerText().then((t) => t.includes('Confira se este é o arquivo original da câmera.') && t.includes('Gravação a 120 qps')), 'aviso de câmera lenta no clipe a 120 qps');
 await must(page.getByText('Os vídeos são os originais da câmera?').count().then((n) => n === 0), 'sem pergunta global de filmagem');
 await page.getByPlaceholder(/HH:MM:SS/).fill('121505');
-// só o fuso falta nos clipes DJI (metadado = nome do arquivo)
-await page.getByRole('button', { name: /Usar o fuso registrado na atividade/ }).first().click();
-await page.getByRole('button', { name: 'Aplicar', exact: true }).click();
-await must(page.locator('.clip-item', { hasText: 'DJI_20261128121500_0002' }).innerText().then((t) => t.includes('12:15:05')), 'horário trocado mantido no lote');
+// só o fuso falta nos clipes DJI (metadado = nome do arquivo): um campo resolve os dois
+await page.locator('#bulk-zone').getByRole('button', { name: /Usar o fuso registrado na atividade/ }).click();
+await page.locator('#bulk-zone').getByRole('button', { name: 'Aplicar', exact: true }).click();
+await must(item('DJI_20261128121500_0002').innerText().then((t) => t.includes('12:15:05')), 'horário trocado mantido no lote');
+// com o início aplicado, o painel do clipe passa a mostrar a sincronização, na mesma tela
+await must(page.locator('#clip-sync').isVisible(), 'sincronização do clipe na mesma etapa');
 // cópia da galeria: data do arquivo é só sugestão, com a orientação aberta
-await page.locator('.clip-item', { hasText: '20261128_120000.mp4' }).click();
+await item('20261128_120000.mp4').click();
 await page.getByText('Confira o início deste vídeo.').waitFor();
 await must(page.locator('#clip-editor .phone-shot').count().then((n) => n === 2), 'ilustrações abertas');
 await must(page.locator('#clip-editor').innerText().then((t) => t.includes('não na galeria do celular')), 'instrução da galeria');
 await shot('2c-galeria');
 await page.locator('#clip-editor').getByRole('button', { name: /Usar o fuso registrado na atividade/ }).click();
 await page.getByRole('button', { name: 'Aplicar horário' }).click();
-// clipe já resolvido: o dia continua editável
-await page.locator('.clip-item', { hasText: 'DJI_20261128114126_0001' }).click();
-await must(page.locator('#clip-editor').innerText().then((t) => !t.includes('Confira se este é o arquivo original')), 'sem aviso de filmagem no clipe sem sinais');
-await page.getByRole('button', { name: 'Alterar data ou horário' }).click();
+// clipe já resolvido: o dia continua editável, ali mesmo
+await item('DJI_20261128114126_0001').click();
+await must(panel.innerText().then((t) => !t.includes('Confira se este é o arquivo original')), 'sem aviso de filmagem no clipe sem sinais');
+await panel.getByRole('button', { name: 'Alterar data ou horário' }).click();
 await must(page.getByPlaceholder('DD/MM/AAAA').inputValue().then((v) => v === '28/11/2026'), 'dia editável no clipe resolvido');
 await page.getByRole('button', { name: 'Cancelar' }).click();
+await must(page.locator('#clip-sync').isVisible(), 'cancelar volta para a sincronização do clipe');
 // clipe sem metadados: data, horário, fuso e duração, sem clicar em Aplicar horário
-await page.locator('.clip-item', { hasText: 'clipe_celular' }).click();
+await item('clipe_celular').click();
 await page.getByPlaceholder('DD/MM/AAAA').fill('28112026');
 await page.getByPlaceholder(/HH:MM:SS/).fill('124000');
 await must(page.locator('.seconds-hint').isVisible(), 'aviso de segundos em 00 sem nome original');
@@ -79,23 +89,26 @@ await page.locator('#clip-editor label.field', { hasText: 'Fuso da gravação' }
 await page.getByPlaceholder('mm:ss ou segundos').fill('2:00');
 await shot('2b-manual');
 await page.locator('.clip-item').nth(0).click();
-await page.locator('.clip-item', { hasText: 'clipe_celular' }).click();
+await item('clipe_celular').click();
 await must(page.getByPlaceholder(/HH:MM:SS/).inputValue().then((v) => v === '12:40:12'), 'rascunho guardado ao trocar de clipe');
-await shot('2-diagnostico');
-await page.getByRole('button', { name: 'Sincronizar' }).click();
-await page.getByRole('heading', { name: 'Coloque os dados no tempo certo.' }).waitFor();
-await must(page.locator('.clip-item', { hasText: 'clipe_celular' }).count().then((n) => n === 1), 'horário digitado aplicado ao continuar');
-await shot('3-sincronizacao');
-console.log('sincronização, pendências:', await needs.innerText().catch(() => '(nenhuma)'));
-// autoriza o parcial pela lista
+await shot('2-conferencia');
+
+// 3. O que falta antes de baixar: parcial e filmagem, cada um no seu clipe
+console.log('conferência, pendências:', await needs.innerText().catch(() => '(nenhuma)'));
 await needs.getByRole('button', { name: 'Gerar com os dados disponíveis' }).first().click();
 // o clipe a 120 qps fica fora da geração até a pessoa confirmar que é o original
 await must(needs.innerText().then((t) => /0002\S*: tem sinais de vídeo editado ou com velocidade alterada\. Fica fora da geração se não confirmar\./.test(t)), 'pendência de filmagem só do clipe a 120 qps');
 await needs.getByRole('button', { name: 'É o arquivo original' }).click();
 await must(needs.innerText().catch(() => '').then((t) => !t.includes('tem sinais de vídeo editado')), 'confirmação registrada');
-await page.getByRole('button', { name: 'Revisar e gerar' }).click();
-await page.getByRole('button', { name: /^Gerar .*FIT/ }).click();
+await item('DJI_20261128114126_0001').click();
+await shot('3-sincronizacao');
+await footer.getByRole('button', { name: 'Gerar arquivos' }).click();
+
+// 4. Baixar e usar: os arquivos são gerados ao abrir a etapa
+await page.getByRole('heading', { name: 'Baixe e use os arquivos.' }).waitFor();
+await must(page.evaluate(() => document.activeElement?.tagName === 'H1'), 'foco no título ao abrir o resultado');
 await page.waitForSelector('text=FIT gerado, com a estrutura validada.');
+await must(page.locator('.result-row', { hasText: 'clipe_celular' }).count().then((n) => n === 1), 'horário digitado aplicado ao continuar');
 await page.waitForTimeout(500);
 await shot('4-resultado');
 const dl = page.waitForEvent('download');

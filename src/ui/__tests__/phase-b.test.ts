@@ -33,7 +33,7 @@ describe('filmagem original por gravação (RF-05)', () => {
     const p = project({ clips: [risky, ok] });
     expect(clipStatus(risky, coverageOf(p, risky), false, resultKey(p, risky))).toBe('filmagem-a-confirmar');
     expect(clipStatus(ok, coverageOf(p, ok), false, resultKey(p, ok))).toBe('pronto');
-    const n = needsFor(3, p);
+    const n = needsFor(2, p);
     expect(n.find((x) => x.key === 'footage-r')).toMatchObject({ blocking: false, action: { run: { kind: 'footage-ok', clipId: 'r' } } });
     expect(n.some((x) => x.key === 'footage-ok')).toBe(false);
     const confirmed = { ...risky, footageConfirmed: true };
@@ -44,7 +44,8 @@ describe('filmagem original por gravação (RF-05)', () => {
     const added = timed({ id: 'b', name: 'b.mp4', signals: ['x'] }); // novo arquivo: começa sem confirmação
     const p = project({ clips: [first, added] });
     expect(clipStatus(added, coverageOf(p, added), false, resultKey(p, added))).toBe('filmagem-a-confirmar');
-    expect(needsFor(2, p).some((x) => x.key.startsWith('footage'))).toBe(false); // não há mais pergunta global
+    // não há pergunta global: só o arquivo novo, com sinais, pede confirmação
+    expect(needsFor(2, p).filter((x) => x.key.startsWith('footage')).map((x) => x.key)).toEqual(['footage-b']);
   });
 });
 

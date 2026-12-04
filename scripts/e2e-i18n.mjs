@@ -46,6 +46,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.goto(URL);
 const shot = (n) => page.screenshot({ path: `${OUT}/i18n-${n}.png`, fullPage: true });
 const needs = page.locator('#next-needs');
+const footer = page.locator('.footer-bar');
 
 await page.getByRole('heading', { name: 'Bring activity and video together.' }).waitFor();
 await page.getByRole('radio', { name: /Insta360 App/ }).click();
@@ -67,10 +68,10 @@ await must(page.evaluate(() => document.documentElement.lang === 'es'), 'html la
 await noLeaks(page, 'es', 'archivos');
 await page.selectOption('#lang', 'en');
 
-await page.getByRole('button', { name: 'View diagnosis' }).click();
-await page.getByRole('heading', { name: 'Check the start times.' }).waitFor();
-await page.getByRole('button', { name: /Use the time zone recorded in the activity/ }).first().click();
-await page.getByRole('button', { name: 'Apply', exact: true }).click();
+await footer.getByRole('button', { name: 'Check sync' }).click();
+await page.getByRole('heading', { name: 'Check the sync.' }).waitFor();
+await page.locator('#bulk-zone').getByRole('button', { name: /Use the time zone recorded in the activity/ }).click();
+await page.locator('#bulk-zone').getByRole('button', { name: 'Apply', exact: true }).click();
 // cópia da galeria: motivo guardado em inglês; em espanhol, retraduzido
 await page.locator('.clip-item', { hasText: '20261128_120000.mp4' }).click();
 await page.getByText("Check this video's start.").waitFor();
@@ -97,14 +98,20 @@ await page.locator('#clip-editor .time-help').screenshot({ path: `${OUT}/i18n-es
 await page.selectOption('#lang', 'en');
 await page.locator('#clip-editor label.field', { hasText: 'Recording time zone' }).locator('select').selectOption('America/Sao_Paulo');
 await page.getByPlaceholder('mm:ss or seconds').fill('2:00');
-await page.getByRole('button', { name: 'Sync', exact: true }).click();
-await page.getByRole('heading', { name: 'Put the data at the right time.' }).waitFor();
-await noLeaks(page, 'en', 'sincronização');
+await page.locator('.clip-item', { hasText: 'DJI_20261128114126_0001' }).click();
+await page.locator('#clip-sync').waitFor();
+await noLeaks(page, 'en', 'conferência');
 await shot('en-3-sync');
+// a lista do que falta, com causa e ação, também em espanhol
+await page.selectOption('#lang', 'es');
+await page.getByRole('heading', { name: 'Revisa la sincronización.' }).waitFor();
+await must(needs.innerText().then((t) => t.includes('Generar con los datos disponibles') && t.includes('Es el archivo original')), 'pendências em espanhol');
+await noLeaks(page, 'es', 'conferência');
+await shot('es-3-revision');
+await page.selectOption('#lang', 'en');
 await needs.getByRole('button', { name: 'Generate with the available data' }).first().click();
 await needs.getByRole('button', { name: 'It is the original file' }).click();
-await page.getByRole('button', { name: 'Review and generate' }).click();
-await page.getByRole('button', { name: /^Generate .*FIT/ }).click();
+await footer.getByRole('button', { name: 'Generate files' }).click();
 await page.waitForSelector('text=FIT generated, with its structure validated, and an alternative GPX.');
 await page.waitForTimeout(400);
 for (const d of await page.locator('.result-row details').all()) await d.evaluate((el) => { el.open = true; });
@@ -125,7 +132,7 @@ console.log('zip en', Object.keys(zip.files).filter((n) => !n.endsWith('.fit') &
 
 // resultado em espanhol: verificações vindas da geração (guardadas em inglês) retraduzidas
 await page.selectOption('#lang', 'es');
-await page.getByRole('heading', { name: 'Genera los archivos FIT.' }).waitFor();
+await page.getByRole('heading', { name: 'Descarga y usa los archivos.' }).waitFor();
 await noLeaks(page, 'es', 'resultado');
 const checksEs = await page.locator('.result-row .checks').first().innerText();
 await must(Promise.resolve(/Firma FIT/.test(checksEs) && !/FIT signature/.test(checksEs)), `verificações retraduzidas (${checksEs.split('\n')[0]})`);

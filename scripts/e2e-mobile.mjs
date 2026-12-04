@@ -1,5 +1,6 @@
 // Celular: um clipe que só precisa do fuso e começa 3 s antes da atividade.
-// Testa avançar pela lista do que falta: Informar e Gerar com os dados disponíveis. Sem sinais de edição, nenhuma pergunta sobre a filmagem.
+// Testa avançar pela lista do que falta: Escolher o fuso (campo único) e Gerar com os dados disponíveis,
+// que continua sozinho para Baixar e usar. Sem sinais de edição, nenhuma pergunta sobre a filmagem.
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 const S = process.env.SAMPLES_DIR || '/tmp/samples';
@@ -17,6 +18,7 @@ const shot = (n) => page.screenshot({ path: `${OUT}/m-${theme}-${n}.png`, fullPa
 const view = (n) => page.screenshot({ path: `${OUT}/m-${theme}-${n}-tela.png` });
 const must = async (cond, msg) => { if (!(await cond)) throw new Error('Falhou: ' + msg); };
 const needs = page.locator('#next-needs');
+const footer = page.locator('.footer-bar');
 
 await page.getByRole('radio', { name: /DJI Mimo/ }).click();
 await page.setInputFiles('#fit-in', `${S}/Zepp20261128114129.fit`);
@@ -24,28 +26,31 @@ await page.waitForSelector('text=Zepp20261128114129.fit');
 await page.setInputFiles('#vid-any', [`${S}/DJI_20261128114126_0001_D.MP4`, `${S}/DJI_20261128114126_0001_D.LRF`]);
 await page.waitForTimeout(400);
 await shot('1-arquivos');
-await page.getByRole('button', { name: 'Ver diagnóstico' }).click();
-await page.getByRole('heading', { name: 'Confira os horários.' }).waitFor();
-await view('2-diagnostico-topo');
-await page.getByRole('button', { name: 'Sincronizar' }).click();
+await footer.getByRole('button', { name: 'Conferir sincronização' }).click();
+await page.getByRole('heading', { name: 'Confira a sincronização.' }).waitFor();
+// etapa atual por nome e progresso (RF-11)
+await must(page.locator('.steps-now').innerText().then((t) => t.includes('Etapa 2 de 3') && t.includes('Conferir sincronização')), 'etapa atual por nome no celular');
+await view('2-conferencia-topo');
+await footer.getByRole('button', { name: 'Gerar arquivos' }).click();
 await page.waitForTimeout(600);
 await view('2a-faltando');
 console.log('pendências:', await needs.innerText());
-await needs.getByRole('button', { name: 'Informar' }).click();
+// só falta o fuso: o botão leva ao campo único, já com o foco nele
+await needs.getByRole('button', { name: 'Escolher o fuso' }).click();
 await page.waitForTimeout(600);
-await page.locator('#clip-editor').getByRole('button', { name: /Usar o fuso registrado na atividade/ }).click();
+await must(page.evaluate(() => !!document.activeElement?.closest('#bulk-zone')), 'foco no campo de fuso');
+await page.locator('#bulk-zone').getByRole('button', { name: /Usar o fuso registrado na atividade/ }).click();
+await page.locator('#bulk-zone').getByRole('button', { name: 'Aplicar', exact: true }).click();
 await must(page.getByRole('button', { name: 'É o arquivo original' }).count().then((n) => n === 0), 'sem pergunta de filmagem para clipe sem sinais');
-await page.getByRole('button', { name: 'Sincronizar' }).click();
-await page.getByRole('heading', { name: 'Coloque os dados no tempo certo.' }).waitFor();
+await page.locator('#clip-sync').waitFor();
 await shot('3-sincronizacao');
-await page.getByRole('button', { name: 'Revisar e gerar' }).click();
-await page.waitForTimeout(600);
 await view('3a-parcial');
 console.log('pendências:', await needs.innerText());
+// a última pendência resolvida continua o avanço pedido
 await needs.getByRole('button', { name: 'Gerar com os dados disponíveis' }).click();
-await page.getByRole('heading', { name: 'Gere os arquivos FIT.' }).waitFor();
-await page.getByRole('button', { name: /^Gerar .*FIT/ }).click();
+await page.getByRole('heading', { name: 'Baixe e use os arquivos.' }).waitFor();
 await page.waitForSelector('text=FIT gerado, com a estrutura validada.');
+await must(page.locator('.steps-now').innerText().then((t) => t.includes('Etapa 3 de 3') && t.includes('Baixar e usar')), 'etapa 3 por nome');
 await shot('4-resultado');
 const dl = page.waitForEvent('download');
 await page.getByRole('button', { name: 'Baixar FIT' }).first().click();

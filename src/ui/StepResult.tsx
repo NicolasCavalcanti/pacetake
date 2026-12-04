@@ -87,7 +87,7 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
     <>
       <div className="page-head">
         <div>
-          <h1>{t('Gere os arquivos FIT.')}</h1>
+          <h1 tabIndex={-1}>{t('Baixe e use os arquivos.')}</h1>
           <p className="lead">{t('Um arquivo por gravação, já com o ajuste aplicado para {dest}.', { dest: dest.label })}</p>
         </div>
         <label className="field" style={{ minWidth: 220 }}>{t('Destino')}
@@ -97,6 +97,8 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
         </label>
       </div>
 
+      {/* anúncio de progresso para leitores de tela (RF-11) */}
+      <p className="sr-only" aria-live="polite">{!props.processing && generated.length > 0 ? t('{n} arquivo(s) FIT gerado(s), com a estrutura validada.', { n: generated.length }) : ''}</p>
       {props.processing && (
         <div className="card stack-sm" aria-live="polite">
           <div className="row between"><strong>{t('Gerando {done} de {total}…', { done: props.processing.done, total: props.processing.total })}</strong><button className="btn small" onClick={props.cancel}>{t('Cancelar')}</button></div>
@@ -144,8 +146,9 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
           </div>
         </div>
 
-        <div className="card">
-          {eligible.length === 0 && <Notice tone="warn" title={t('Nenhum clipe elegível.')}>{t('Volte à sincronização e revise os horários.')}</Notice>}
+        <section className="card side-main" aria-labelledby="files-h">
+          <h2 id="files-h" className="sr-only">{t('Arquivos por clipe')}</h2>
+          {eligible.length === 0 && <Notice tone="warn" title={t('Nenhum clipe elegível.')}>{t('Volte para Conferir sincronização e revise os horários.')}</Notice>}
           {eligible.map((c) => {
             const r = fresh(c) ? c.result : undefined;
             const status = props.processing && !r ? 'processando' : statuses.get(c.id)!;
@@ -197,11 +200,11 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
               </div>
             );
           })}
-        </div>
+        </section>
       </div>
 
       <div className="footer-bar" style={{ margin: '0 -24px -24px' }}>
-        <button className="btn ghost" onClick={() => props.setStep(2)}>{t('Revisar horários')}</button>
+        <button className="btn ghost" onClick={() => props.setStep(1)}>{t('Revisar horários')}</button>
         <span className="small muted">{t('Alterar horário, ajuste ou destino invalida o arquivo anterior daquele clipe. A geração sempre parte do FIT original.')}</span>
       </div>
     </>
