@@ -135,8 +135,9 @@ await pa.locator('.hero').getByRole('link', { name: 'Open PaceTake' }).click();
 await pa.waitForURL(BASE + 'app/?lang=en');
 await pa.locator('nav.steps ol').getByRole('button', { name: /Add files/ }).waitFor();
 must((await pa.getAttribute('html', 'lang')) === 'en', 'ferramenta em inglês');
-const foot = await pa.$$eval('.foot-links a', (as) => as.map((a) => [a.getAttribute('href'), a.getAttribute('target')]));
-must(foot.some(([h]) => h.endsWith('/en/compatibility/')) && foot.every(([, t]) => t === '_blank'), `rodapé da ferramenta: ${JSON.stringify(foot)}`);
+// links do rodapé relativos ao próprio site (funcionam em http e https e na subpasta), em outra aba
+const foot = await pa.$$eval('.foot-links a', (as) => as.map((a) => [a.href, a.getAttribute('target')]));
+must(foot.map(([h]) => h).join() === [BASE + 'en/#guides', BASE + 'en/compatibility/', BASE + 'en/privacy/'].join() && foot.every(([, t]) => t === '_blank'), `rodapé da ferramenta: ${JSON.stringify(foot)}`);
 await pa.screenshot({ path: `${OUT}/site-app-en.png` });
 
 // endereço inexistente: o servidor responde com a 404 (a página em si é conferida na parte 2, servida na raiz)

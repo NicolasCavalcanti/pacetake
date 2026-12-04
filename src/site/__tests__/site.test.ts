@@ -8,6 +8,7 @@ import { buildSite, siteConfigFromEnv, sitePages } from '../build';
 import { COMPAT_PAGE, HOME, NOT_FOUND, PRIVACY_PAGE, SUPPORT_PAGE, UI, platformName } from '../content';
 import { GUIDES } from '../guides';
 import { relPath } from '../render';
+import { siteBase, sitePageUrl } from '../../config';
 import { HTML_LANG, SITE_LANGS, type SiteConfig } from '../types';
 
 const ROOT = resolve(__dirname, '../../..');
@@ -254,6 +255,14 @@ describe('site público', () => {
       const items = [...plain.read(`guias/${g.slug.pt}/index.html`).matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => m[1]);
       expect(new Set(items).size, g.id).toBe(items.length);
     }
+  });
+
+  it('a ferramenta em /app/ aponta para o site com links relativos (http ou https); fora dele, para o domínio', () => {
+    expect(sitePageUrl('en', 'compatibility', siteBase({ protocol: 'http:', pathname: '/app/' }))).toBe('../en/compatibility/');
+    expect(sitePageUrl('pt', 'home', siteBase({ protocol: 'https:', pathname: '/sub/app/index.html' }))).toBe('../');
+    expect(siteBase({ protocol: 'file:', pathname: '/home/x/PaceTake.html' })).toBe(SITE);
+    expect(siteBase({ protocol: 'http:', pathname: '/' })).toBe(SITE);
+    expect(siteBase(undefined)).toBe(SITE);
   });
 
   it('o guia do horário usa a captura do Insta360 copiada para o site', () => {

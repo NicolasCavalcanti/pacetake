@@ -21,6 +21,13 @@ export const LANG_PREFIX: Record<Lang, string> = { pt: '', en: 'en/', es: 'es/' 
 export const PAGE_SLUG: Record<SitePageId, string> = { home: '', compatibility: 'compatibility/', privacy: 'privacy/', support: 'support/' };
 export const sitePath = (lang: Lang, page: SitePageId) => `${LANG_PREFIX[lang]}${PAGE_SLUG[page]}`;
 export const sitePageUrl = (lang: Lang, page: SitePageId, base = SITE_URL) => `${base}/${sitePath(lang, page)}`;
+/**
+ * Base dos links da ferramenta para o site. Relativa quando ela roda em /app/ do próprio site: vale em http e em
+ * https e em qualquer cópia do site completo. Absoluta no arquivo baixado, no artefato e no modo de desenvolvimento.
+ */
+export function siteBase(loc: { protocol: string; pathname: string } | undefined = typeof location === 'undefined' ? undefined : location): string {
+  return loc && /^https?:$/.test(loc.protocol) && /\/app\/(index\.html)?$/.test(loc.pathname) ? '..' : SITE_URL;
+}
 
 /** Link externo de apoio (Ko-fi, GitHub Sponsors, Apoia.se…). Vazio: o apoio não aparece em lugar nenhum (RF-15). */
 export const SUPPORT_URL = safeUrl(clean(env.VITE_SUPPORT_URL));

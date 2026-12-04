@@ -16,7 +16,7 @@ import { StepResult } from './ui/StepResult';
 import { APP_VERSION } from './core/destinations';
 import { getLang, langInfo, LANGS, setLang, t, type Lang } from './i18n';
 import { analyticsAvailable, canAsk, countBucket, onConsentChange, pageview, setConsent, track, tracking } from './analytics';
-import { sitePageUrl, SUPPORT_URL } from './config';
+import { siteBase, sitePageUrl, SUPPORT_URL } from './config';
 
 type Theme = 'system' | 'light' | 'dark';
 
@@ -410,9 +410,9 @@ export default function App() {
         <p>PaceTake {APP_VERSION} · {t('Os arquivos são processados neste navegador e não são enviados. Recarregar ou fechar a página apaga o projeto.')}</p>
         {/* links abrem em outra aba: sair desta página apagaria o projeto */}
         <nav className="foot-links" aria-label={t('Links do PaceTake')}>
-          <NewTab href={`${sitePageUrl(lang, 'home')}#guides`}>{t('Guias')}</NewTab>
-          <NewTab href={sitePageUrl(lang, 'compatibility')}>{t('Compatibilidade')}</NewTab>
-          <NewTab href={sitePageUrl(lang, 'privacy')}>{t('Privacidade')}</NewTab>
+          <NewTab href={`${sitePageUrl(lang, 'home', siteBase())}#guides`}>{t('Guias')}</NewTab>
+          <NewTab href={sitePageUrl(lang, 'compatibility', siteBase())}>{t('Compatibilidade')}</NewTab>
+          <NewTab href={sitePageUrl(lang, 'privacy', siteBase())}>{t('Privacidade')}</NewTab>
           {SUPPORT_URL && <NewTab href={SUPPORT_URL}>{t('Apoie o PaceTake')}</NewTab>}
           {analyticsAvailable() && !canAsk() && (
             <span>
@@ -433,7 +433,7 @@ function ConsentCard({ lang }: { lang: Lang }) {
       <h2 id="consent-h" className="consent-title">{t('Ajude a melhorar o PaceTake?')}</h2>
       <p className="small">
         {t('Com sua permissão, contamos de forma anônima quais etapas e editores são usados e quais problemas aparecem. Nunca enviamos arquivos, nomes, rotas, coordenadas ou horários.')}{' '}
-        <NewTab href={sitePageUrl(lang, 'privacy')}>{t('Como funciona')}</NewTab>
+        <NewTab href={sitePageUrl(lang, 'privacy', siteBase())}>{t('Como funciona')}</NewTab>
       </p>
       <div className="row">
         <button type="button" className="btn small" onClick={() => setConsent('granted')}>{t('Permitir estatísticas anônimas')}</button>
