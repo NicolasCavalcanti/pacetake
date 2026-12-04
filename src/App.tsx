@@ -3,7 +3,7 @@ import type { DeriveResult } from './core/engine';
 import { readMp4Meta } from './core/mp4';
 import { groupFiles, parseCameraName, VIDEO_EXTS } from './core/naming';
 import { resolveStart } from './core/startTime';
-import { Logo, Notice } from './ui/common';
+import { Logo, NewTab, Notice } from './ui/common';
 import { clipStatus, footageSignals, newId, type Clip, type ClipStatus } from './ui/model';
 import {
   applyResolution, applyTypedTimes, coverageOf, effectiveDelta, emptyProject, MAX_CLIPS, needsFor, reachableStep, resultKey, STEP, STEPS,
@@ -15,6 +15,8 @@ import { StepCheck } from './ui/StepCheck';
 import { StepResult } from './ui/StepResult';
 import { APP_VERSION } from './core/destinations';
 import { getLang, langInfo, LANGS, setLang, t, type Lang } from './i18n';
+import { analyticsAvailable, canAsk, countBucket, onConsentChange, pageview, setConsent, track, tracking } from './analytics';
+import { sitePageUrl, SUPPORT_URL } from './config';
 
 type Theme = 'system' | 'light' | 'dark';
 
@@ -52,8 +54,22 @@ export default function App() {
     return () => mq.removeEventListener('change', apply);
   }, [theme]);
 
-  // Idioma: muda o texto de toda a página na hora; a escolha fica salva neste navegador.
-  const changeLang = useCallback((l: Lang) => { setLang(l, true); setLangState(l); }, []);
+  // Idioma: muda o texto de toda a página na hora; a escolha fica salva neste navegador e vale
+  // mais que o ?lang= com que a página foi aberta (que sai do endereço).
+  const changeLang = useCallback((l: Lang) => {
+    setLang(l, true); setLangState(l);
+    try {
+      const u = new URL(location.href);
+      if (u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(history.state, '', u.toString()); }
+    } catch { /* endereço sem histórico (arquivo local) */ }
+  }, []);
+
+  // Estatísticas anônimas (RF-13): só com permissão; a pergunta some quando respondida.
+  const [, setConsentTick] = useState(0);
+  useEffect(() => onConsentChange(() => setConsentTick((n) => n + 1)), []);
+  useEffect(() => { pageview(); }, []);
+  const flowStarted = useRef(false);
+  const startFlow = useCallback(() => { if (!flowStarted.current) { flowStarted.current = true; track('flow_start'); } }, []);
   useEffect(() => {
     document.documentElement.lang = langInfo(lang).html;
     document.title = t('PaceTake — Sua atividade, no tempo do vídeo');
@@ -103,9 +119,10 @@ export default function App() {
   }, [worker]);
 
   const selectFit = useCallback((file: File) => {
+    startFlow();
     if (p.activity) setPendingFit(file);
     else void loadFit(file);
-  }, [p.activity, loadFit]);
+  }, [p.activity, loadFit, startFlow]);
 
   // --- Vídeos ------------------------------------------------------------------------------
   const readMeta = useCallback(async (clip: Clip) => {
@@ -155,6 +172,7 @@ export default function App() {
       return clip;
     });
     const companions = groups.flatMap((g) => g.companions.map((c) => c.item));
+    if (accepted.length) startFlow();
     setP((prev) => ({ ...prev, clips: [...fileClips, ...manual], companions }));
     const msgs: string[] = [];
     // formato incompatível (RF-10): diz quais arquivos ficaram de fora e o que usar no lugar
@@ -164,7 +182,7 @@ export default function App() {
     // uma frase por linha: o aviso é retraduzido frase a frase se o idioma mudar
     setNotice(msgs.join('\n') || null);
     toRead.forEach((c) => void readMeta(c));
-  }, [p, readMeta]);
+  }, [p, readMeta, startFlow]);
 
   const addManual = useCallback((name: string, startMs: number, tz: string, durationS: number, raw: string) => {
     if (p.clips.length >= MAX_CLIPS) { setNotice(t('Nesta versão, um projeto aceita até {max} clipes.', { max: MAX_CLIPS })); return; }
@@ -173,8 +191,9 @@ export default function App() {
       confirmed: { startMs, timeZone: tz, source: t('Informado manualmente'), raw, fields: { date: 'manual', time: 'manual', tz: 'manual' } }, durationS, durationSource: 'manual',
       deltaOverride: null, allowPartial: false, signals: [],
     };
+    startFlow();
     setP((prev) => ({ ...prev, clips: [...prev.clips, clip] }));
-  }, [p.clips.length]);
+  }, [p.clips.length, startFlow]);
 
   const removeClip = useCallback((id: string) => {
     setP((prev) => {
@@ -190,11 +209,29 @@ export default function App() {
     setP({ ...emptyProject(), destination: p.destination });
     setDrafts({}); setAttempt(null);
     setStepRaw(0); setNotice(null); setPendingFit(null); setProcessing(null);
+    flowStarted.current = false; analysisDone.current = false; diagnosed.current.clear();
   }, [worker, p.destination]);
 
   // --- Geração ----------------------------------------------------------------------------
   const coverages = useMemo(() => new Map(p.clips.map((c) => [c.id, coverageOf(p, c)])), [p]);
   const statuses = useMemo(() => new Map<string, ClipStatus>(p.clips.map((c) => [c.id, clipStatus(c, coverages.get(c.id) ?? null, false, resultKey(p, c))])), [p, coverages]);
+
+  // Análise concluída e situação inicial de cada clipe (RF-13): só categorias, nunca nomes ou horários.
+  const analysisDone = useRef(false);
+  const diagnosed = useRef(new Set<string>());
+  useEffect(() => {
+    if (!p.activity || !p.clips.length || !tracking()) return;
+    const ready = p.clips.filter((c) => statuses.get(c.id) !== 'lendo');
+    if (!analysisDone.current && ready.length === p.clips.length) { analysisDone.current = true; track('analysis_done', { clips: countBucket(p.clips.length) }); }
+    for (const c of ready) {
+      if (diagnosed.current.has(c.id)) continue;
+      diagnosed.current.add(c.id);
+      track('clip_diagnosed', {
+        status: statuses.get(c.id), camera: c.mode === 'manual' ? 'manual' : c.brand,
+        start: c.confirmed ? (c.confirmed.fields.time === 'manual' ? 'typed' : 'camera') : undefined,
+      });
+    }
+  }, [p.activity, p.clips, statuses]);
 
   const generate = useCallback(async (ids: string[]) => {
     if (!p.destination || !p.activity) return;
@@ -204,12 +241,16 @@ export default function App() {
     }));
     const keys = new Map(p.clips.map((c) => [c.id, resultKey(p, c)]));
     setProcessing({ done: 0, total: jobs.length });
+    const tally = { ok: 0, failed: 0, partial: 0 };
     try {
       const outcome = await worker.derive(jobs, (clipId: string, result: DeriveResult, index: number, total: number) => {
         setProcessing({ done: index + 1, total });
         updateClip(clipId, (c) => ({ ...c, result, resultKey: keys.get(clipId) ?? undefined }));
+        if (result.ok) tally.ok++; else tally.failed++;
+        if (result.ok && result.coverage.status === 'partial') tally.partial++;
       });
       if (outcome === 'cancelled') setNotice(t('Geração cancelada. Os arquivos já concluídos continuam disponíveis.'));
+      else track('export_done', { dest: p.destination, files: countBucket(tally.ok), failed: tally.failed ? 'yes' : 'no', partial: tally.partial ? 'yes' : 'no' });
     } catch (e) {
       setNotice(t('Falha na geração: {msg}', { msg: (e as Error).message }));
     }
@@ -362,11 +403,42 @@ export default function App() {
             </Notice>
           )}
           {step === STEP.result && !missingBasics && <StepResult {...ctx} generate={generate} cancel={cancel} processing={processing} />}
+          {canAsk() && <ConsentCard lang={lang} />}
         </main>
       </div>
       <footer className="app-foot">
-        PaceTake {APP_VERSION} · {t('Os arquivos são processados neste navegador e não são enviados. Recarregar ou fechar a página apaga o projeto.')}
+        <p>PaceTake {APP_VERSION} · {t('Os arquivos são processados neste navegador e não são enviados. Recarregar ou fechar a página apaga o projeto.')}</p>
+        {/* links abrem em outra aba: sair desta página apagaria o projeto */}
+        <nav className="foot-links" aria-label={t('Links do PaceTake')}>
+          <NewTab href={`${sitePageUrl(lang, 'home')}#guides`}>{t('Guias')}</NewTab>
+          <NewTab href={sitePageUrl(lang, 'compatibility')}>{t('Compatibilidade')}</NewTab>
+          <NewTab href={sitePageUrl(lang, 'privacy')}>{t('Privacidade')}</NewTab>
+          {SUPPORT_URL && <NewTab href={SUPPORT_URL}>{t('Apoie o PaceTake')}</NewTab>}
+          {analyticsAvailable() && !canAsk() && (
+            <span>
+              {tracking() ? t('Estatísticas anônimas: ativadas') : t('Estatísticas anônimas: desativadas')}{' '}
+              <button type="button" className="link-btn" onClick={() => setConsent(tracking() ? 'denied' : 'granted')}>{tracking() ? t('Desativar') : t('Ativar')}</button>
+            </span>
+          )}
+        </nav>
       </footer>
     </div>
+  );
+}
+
+/** Pergunta discreta sobre estatísticas anônimas (RF-13): não bloqueia nada e some quando respondida. */
+function ConsentCard({ lang }: { lang: Lang }) {
+  return (
+    <section className="card soft consent" aria-labelledby="consent-h">
+      <h2 id="consent-h" className="consent-title">{t('Ajude a melhorar o PaceTake?')}</h2>
+      <p className="small">
+        {t('Com sua permissão, contamos de forma anônima quais etapas e editores são usados e quais problemas aparecem. Nunca enviamos arquivos, nomes, rotas, coordenadas ou horários.')}{' '}
+        <NewTab href={sitePageUrl(lang, 'privacy')}>{t('Como funciona')}</NewTab>
+      </p>
+      <div className="row">
+        <button type="button" className="btn small" onClick={() => setConsent('granted')}>{t('Permitir estatísticas anônimas')}</button>
+        <button type="button" className="btn small ghost" onClick={() => setConsent('denied')}>{t('Agora não')}</button>
+      </div>
+    </section>
   );
 }

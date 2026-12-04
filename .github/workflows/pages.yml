@@ -1,7 +1,8 @@
 name: Testar e publicar
 
-# Toda alteração passa pelos testes (tipos, unidade e ponta a ponta no Chrome).
-# Só o main publica no GitHub Pages, e só se os testes passarem (RF-08, RNF-06).
+# Toda alteração passa pelos testes (tipos, unidade e ponta a ponta no Chrome, na ferramenta e no site).
+# Só o main publica no GitHub Pages, e só se os testes passarem (RF-08, RNF-06). A configuração pública do site
+# oficial (domínio, estatísticas, apoio, AdSense) vem de .env.production; veja docs/CONFIGURACAO.md.
 on:
   push:
   pull_request:
@@ -48,6 +49,10 @@ jobs:
         run: node scripts/e2e-i18n.mjs
       - name: Celular e acessibilidade (320 e 390 px, três idiomas)
         run: node scripts/e2e-a11y.mjs
+      - name: Build do site completo (páginas públicas e ferramenta em /app/)
+        run: npm run build
+      - name: Site no navegador (páginas, idiomas, 404, estatísticas e anúncios)
+        run: node scripts/e2e-site.mjs
       - name: Capturas de tela da falha
         if: failure()
         uses: actions/upload-artifact@v4

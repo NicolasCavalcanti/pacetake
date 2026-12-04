@@ -7,7 +7,7 @@ Leva uns 15 minutos por destino. A ordem sugerida começa pelo Insta360 App, que
 
 ## Antes de começar
 
-- Use a versão publicada em <https://nicolascavalcanti.github.io/pacetake/> e anote a versão que aparece no rodapé.
+- Use a versão publicada em [getpacetake.com/app](http://getpacetake.com/app/) e anote a versão que aparece no rodapé.
 - Separe o FIT de uma atividade (até 10 MiB) e pelo menos dois vídeos gravados durante ela, copiados direto da
   câmera, em velocidade normal: um curto (menos de 2 minutos) e um longo (mais de 10 minutos).
 - Escolha vídeos com um momento fácil de reconhecer no meio, por exemplo uma parada, uma subida forte ou um sprint.
@@ -60,8 +60,10 @@ Se o PaceTake avisou que o clipe é parcial, o trecho sem dados deve ficar sem i
 
 ## 4. Registrar o resultado
 
-1. Em **Baixar e usar**, responda "Funcionou no …?" em cada clipe testado. A resposta fica só no navegador e
-   aparece no manifesto do ZIP.
+1. Em **Baixar e usar**, responda "Funcionou no …?" em cada clipe testado. A resposta fica no navegador e aparece
+   no manifesto do ZIP. Para que ela conte nas estatísticas do site, toque em **Enviar retorno anônimo**: sai só
+   o destino, o resultado, o motivo, o número da versão do editor e o tipo de sistema, nada de arquivos, nomes,
+   rotas ou horários. Se preferir, **Copiar resumo do retorno** copia o mesmo texto para colar onde quiser.
 2. Anote os campos da tabela de [como registrar um teste](HOMOLOGACAO.md#como-registrar-um-teste).
 3. Guarde capturas do editor nos três pontos. Para o registro público, recorte mapa, rota, nomes e qualquer
    localização. Os arquivos originais (FIT e vídeos) não precisam ser enviados.

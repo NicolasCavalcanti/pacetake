@@ -36,6 +36,11 @@ export function Logo() {
   );
 }
 
+/** Link para fora do app, sempre em outra aba (o projeto vive só nesta página e se perde ao sair). */
+export function NewTab({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
+  return <a href={href} target="_blank" rel="noopener noreferrer" className={className}>{children}<span className="sr-only"> {t('(abre em outra aba)')}</span></a>;
+}
+
 export function Pill({ tone, children }: { tone: 'info' | 'warn' | 'error' | 'success' | 'neutral'; children: ReactNode }) {
   return <span className={`pill ${tone}`}>{children}</span>;
 }
@@ -116,6 +121,19 @@ export const inClaudeArtifact = () => claudeHost() !== null;
 const ARTIFACT_EXTS = ['txt', 'json', 'zip', 'csv', 'md'];
 
 /** Salva um arquivo. Retorna uma mensagem quando algo impede ou muda o download. */
+/** Copia um texto. Fora de HTTPS a área de transferência moderna não existe; tenta o método antigo. */
+export async function copyText(s: string): Promise<boolean> {
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(s); return true; } } catch { /* tenta o método antigo */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = s; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch { return false; }
+}
+
 export async function downloadBlob(blob: Blob, name: string): Promise<string | null> {
   const host = claudeHost();
   if (host) {

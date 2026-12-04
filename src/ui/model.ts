@@ -76,7 +76,7 @@ export const FEEDBACK_REASONS = [
   { id: 'other', label: tk('Outro') },
 ] as const;
 export const reasonLabel = (id?: string) => FEEDBACK_REASONS.find((r) => r.id === id)?.label;
-export interface Feedback { answer: FeedbackAnswer; reason?: string; appVersion?: string; os?: string; key?: string }
+export interface Feedback { answer: FeedbackAnswer; reason?: string; appVersion?: string; os?: string; key?: string; /** retorno anônimo enviado (RF-14) */ sent?: boolean }
 
 const REEXPORT_HINT = /(lavf|ffmpeg|handbrake|capcut|premiere|davinci|imovie|final cut|vn video|inshot|adobe|videoleap)/i;
 const EDITED_NAME = /(capcut|inshot|videoleap|quik|[_ -]edit(ed)?\b|export)/i;

@@ -2,9 +2,12 @@
 
 **Sua atividade, no tempo do vídeo.** Sincronização de dados para vídeos esportivos.
 
-App web (MVP, P0) que transforma uma atividade FIT em um arquivo FIT derivado por gravação de vídeo,
-já com o ajuste de horário aplicado, para uso no **DJI Mimo**, no **Insta360 App** ou no **Insta360 Studio**.
-Todo o processamento acontece no navegador: nenhum arquivo, rota ou horário é enviado.
+App web que transforma uma atividade FIT em um arquivo FIT derivado por gravação de vídeo, já com o ajuste de
+horário aplicado, para uso no **DJI Mimo**, no **Insta360 App** ou no **Insta360 Studio**. Todo o processamento
+acontece no navegador: nenhum arquivo, rota ou horário é enviado.
+
+No ar em **[getpacetake.com](http://getpacetake.com/)**: o site público (início, guias, compatibilidade,
+privacidade) fica na raiz e a ferramenta, em [`/app/`](http://getpacetake.com/app/).
 
 Disponível em **português**, **inglês** e **espanhol**. O idioma segue o do navegador (português, inglês ou
 espanhol; qualquer outro abre em inglês) e pode ser trocado no topo da página. A escolha fica salva no navegador.
@@ -46,9 +49,10 @@ nunca aplica o ajuste duas vezes. Para o Insta360 Studio (sem correção de hor�
 ```bash
 npm install
 npm run dev            # servidor local
-npm test               # testes do motor (cenários CA01–CA17 aplicáveis, MP4, agrupamento, fusos)
-npm run build          # build estático em dist/
-npm run build:single   # um único index.html em dist-single/ (abre direto no navegador, inclusive offline)
+npm test               # testes de unidade (motor, regras de horário, traduções, site, estatísticas)
+npm run build          # site público em dist/ e a ferramenta em dist/app/ (configuração de .env.production)
+npm run preview:site   # serve dist/ localmente
+npm run build:single   # só a ferramenta, num único index.html em dist-single/ (abre direto no navegador, offline)
 ```
 
 Teste ponta a ponta (Chrome instalado): `SAMPLES_DIR=/tmp/samples npx vitest run scripts/make-samples.test.ts`
@@ -56,10 +60,26 @@ e depois `SAMPLES_DIR=/tmp/samples node scripts/e2e.mjs` (computador), `scripts/
 `scripts/e2e-i18n.mjs` (detecção do idioma, troca no meio do fluxo e telas, relatório e ZIP em inglês e espanhol
 sem texto em português) e `scripts/e2e-a11y.mjs` (fluxo inteiro a 320 e 390 px nos três idiomas, sem rolagem
 lateral nem conteúdo cortado, alvos de 44 px e foco no título). Os testes ponta a ponta falham com erro na página
-ou com qualquer requisição externa.
+ou com qualquer requisição externa. Depois de `npm run build`, `node scripts/e2e-site.mjs` testa o site: todas as
+páginas a 320 e 1280 px servidas numa subpasta, troca de idioma, convite para a ferramenta, 404 e sitemap; e,
+num build de teste com estatísticas, apoio e anúncios ligados, que só saem os eventos previstos, sem dados do
+projeto, que desligar as estatísticas funciona e que os anúncios só carregam depois de permitidos.
 
-No GitHub, `.github/workflows/pages.yml` roda tipos, testes de unidade e os quatro testes ponta a ponta (Chrome) em
+No GitHub, `.github/workflows/pages.yml` roda tipos, testes de unidade e os cinco testes ponta a ponta (Chrome) em
 toda alteração. A publicação no GitHub Pages só acontece no `main` e só depois que tudo passa.
+
+## Site, estatísticas, apoio e anúncios
+
+- O site é gerado no build (`scripts/build-site.mjs` carrega `src/site/build.tsx` pelo Vite e renderiza React em
+  HTML estático): português na raiz, inglês em `/en/` e espanhol em `/es/`, com hreflang, canonical, Open Graph,
+  `sitemap.xml`, `robots.txt` e `404.html`. Os links são relativos, então o site funciona na raiz do domínio ou
+  numa subpasta. Os textos ficam em `src/site/content.ts` e `src/site/guides.ts`, nos três idiomas.
+- Estatísticas anônimas (Umami), sem cookies e só no domínio oficial: contam por padrão, com opção de desligar
+  no rodapé da ferramenta e na página de privacidade, e respeitam o Global Privacy Control. Eventos e cálculos
+  em [docs/METRICAS.md](docs/METRICAS.md).
+- Apoio voluntário (Buy Me a Coffee) e AdSense (só nos guias e só depois de a pessoa permitir; nunca na
+  ferramenta) ficam desligados até a conta ser configurada. Passo a passo em
+  [docs/CONFIGURACAO.md](docs/CONFIGURACAO.md).
 
 ## Estrutura
 
@@ -79,6 +99,10 @@ toda alteração. A publicação no GitHub Pages só acontece no `main` e só de
   sincronização reduzem as amostras à largura da tela (mínimo e máximo por faixa, em `src/ui/spark.ts`), sem
   alterar os dados usados na geração.
 - `src/config.ts` — endereço público do site e integrações opcionais, todas desligadas sem configuração.
+- `src/analytics/` — estatísticas anônimas e envio opcional do retorno do editor, com lista fechada de eventos.
+- `src/site/` — gerador do site público: textos (`content.ts`, `guides.ts`), páginas (`render.tsx`), build
+  (`build.tsx`), estilo (`site.css`) e o script das páginas (`client.js`: estatísticas, escolhas de privacidade
+  e anúncios).
 - `src/i18n/` — idiomas. O texto-fonte é o português: `t('texto')` devolve a tradução do idioma atual, com
   variáveis `{assim}`; `tk('texto')` marca textos guardados em dados, traduzidos ao exibir. As traduções ficam em
   `entries.ts` (português, inglês, espanhol). Mensagens já guardadas no estado são retraduzidas por `tx()` quando o

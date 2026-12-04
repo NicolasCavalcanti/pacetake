@@ -5,9 +5,10 @@ import { APP_VERSION, DESTINATIONS, PROFILE_VERSION, destinationById } from '../
 import { buildReport, type ReportClip } from '../core/report';
 import { INDICATOR_LABEL } from '../core/types';
 import { fmtDelta, fmtDur, fmtInstant } from '../core/time';
-import { Notice, Pill, StatusPill, downloadBlob, inClaudeArtifact } from './common';
+import { NewTab, Notice, Pill, StatusPill, copyText, downloadBlob, inClaudeArtifact } from './common';
 import { FEEDBACK_REASONS, isTimed, originLabel, reasonLabel, type Clip, type Feedback as FeedbackT } from './model';
-import { APP_URL } from '../config';
+import { APP_URL, SUPPORT_URL } from '../config';
+import { feedbackSendable, sendFeedback, track } from '../analytics';
 import { COMPAT_LABEL, COMPAT_TONE, compatOf } from '../core/compat';
 import { fmtDec, t, tx } from '../i18n';
 
@@ -25,8 +26,9 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
   const [dlMsg, setDlMsg] = useState<string | null>(null);
   /** clipes cujo arquivo já foi baixado nesta versão: a pergunta "Funcionou?" aparece aberta (RF-14) */
   const [downloaded, setDownloaded] = useState<Record<string, string>>({});
-  const save = async (b: Blob, n: string, clips: Clip[] = []) => {
+  const save = async (b: Blob, n: string, kind: 'fit' | 'gpx' | 'zip' | 'report', clips: Clip[] = []) => {
     setDlMsg(await downloadBlob(b, n));
+    track('download', { dest: p.destination, kind });
     if (clips.length) setDownloaded((d) => ({ ...d, ...Object.fromEntries(clips.map((c) => [c.id, c.resultKey ?? ''])) }));
   };
   /** retorno que vale para o arquivo atual; um retorno de outra versão fica como histórico (RF-06) */
@@ -77,7 +79,7 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
     z.file(t('relatorio_pacetake.txt'), reportText());
     z.file(t('manifesto_pacetake.json'), JSON.stringify(manifest(), null, 2));
     const blob = await z.generateAsync({ type: 'blob', compression: 'DEFLATE' });
-    await save(blob, `${act.fileName.replace(/\.fit$/i, '')}_pacetake_${dest.fileSuffix}.zip`, generated);
+    await save(blob, `${act.fileName.replace(/\.fit$/i, '')}_pacetake_${dest.fileSuffix}.zip`, 'zip', generated);
   };
 
   const ANSWER_TEXT = { worked: () => t('funcionou'), failed: () => t('não funcionou'), untested: () => t('não testei') };
@@ -124,7 +126,7 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
             {generated.length > 0 && (
               <div className="row">
                 <button className={`btn ${pendingGen.length ? '' : 'primary'}`} disabled={!!props.processing} onClick={zip}>{t('Baixar tudo (ZIP)')}</button>
-                <button className="btn ghost small" onClick={() => save(new Blob([reportText()], { type: 'text/plain;charset=utf-8' }), t('relatorio_pacetake.txt'))}>{t('Relatório')}</button>
+                <button className="btn ghost small" onClick={() => save(new Blob([reportText()], { type: 'text/plain;charset=utf-8' }), t('relatorio_pacetake.txt'), 'report')}>{t('Relatório')}</button>
               </div>
             )}
             {dlMsg && <Notice tone="info" title={tx(dlMsg)} />}
@@ -183,8 +185,10 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
                         <p className="xs muted">{t('Validação interna. A importação no destino só é confirmada por você.')}</p>
                       </details>
                       {oldFb && <span className="xs muted">{t('Retorno anterior, de outra versão do arquivo: {answer}.', { answer: ANSWER_TEXT[oldFb.answer]() })}</span>}
-                      <Feedback dest={dest.label} fb={fb} open={downloaded[c.id] === c.resultKey} onChange={(next) => updateClip(c.id, (x) => ({ ...x, feedback: { ...next, key: resultKey(p, x) ?? undefined } }))}
-                        onCopy={() => { if (fb) void navigator.clipboard?.writeText(feedbackText(fb)); setCopied(c.id); }} copied={copied === c.id} />
+                      <Feedback dest={dest.label} fb={fb} open={downloaded[c.id] === c.resultKey} onChange={(next) => updateClip(c.id, (x) => ({ ...x, feedback: { ...next, sent: undefined, key: resultKey(p, x) ?? undefined } }))}
+                        summary={fb ? feedbackText(fb) : ''} copied={copied === c.id}
+                        onCopy={async () => { setCopied(fb && (await copyText(feedbackText(fb))) ? c.id : `fail:${c.id}`); }} copyFailed={copied === `fail:${c.id}`}
+                        onSend={() => { if (fb && sendFeedback({ dest: dest.id, answer: fb.answer, reason: fb.reason, os: fb.os, editorVersion: fb.appVersion })) updateClip(c.id, (x) => ({ ...x, feedback: { ...fb, sent: true } })); }} />
                     </>
                   )}
                   {r && !r.ok && <Notice tone="error" title={r.failed ? t('Falha ao gerar este clipe') : t('Erro de exportação')}>{r.blockedReason ? tx(r.blockedReason) : ''} {r.checks.filter((k) => !k.ok).map((k) => tx(k.label)).join(', ')}{r.failed ? ' ' + t('Os outros clipes não são afetados.') : ''}</Notice>}
@@ -192,8 +196,8 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
                 <div>
                   {r?.ok && (
                     <div className="dl-actions">
-                      <button className="btn" onClick={() => save(new Blob([r.bytes! as BlobPart], { type: 'application/octet-stream' }), r.fileName!, [c])}>{t('Baixar FIT')}</button>
-                      {r.gpx && <button className="btn ghost small" onClick={() => save(new Blob([r.gpx!.xml], { type: 'application/gpx+xml' }), r.gpx!.fileName, [c])}>{t('Baixar GPX (alternativa)')}</button>}
+                      <button className="btn" onClick={() => save(new Blob([r.bytes! as BlobPart], { type: 'application/octet-stream' }), r.fileName!, 'fit', [c])}>{t('Baixar FIT')}</button>
+                      {r.gpx && <button className="btn ghost small" onClick={() => save(new Blob([r.gpx!.xml], { type: 'application/gpx+xml' }), r.gpx!.fileName, 'gpx', [c])}>{t('Baixar GPX (alternativa)')}</button>}
                     </div>
                   )}
                 </div>
@@ -211,8 +215,12 @@ export function StepResult(props: StepCtx & { generate: (ids: string[]) => void;
   );
 }
 
-/** "Funcionou no editor?" (RF-14): resposta autorrelatada, presa à versão do arquivo; nada é enviado sem a pessoa pedir. */
-function Feedback({ dest, fb, open, onChange, onCopy, copied }: { dest: string; fb?: FeedbackT; open: boolean; onChange: (f: FeedbackT) => void; onCopy: () => void; copied: boolean }) {
+/** "Funcionou no editor?" (RF-14): resposta autorrelatada, presa à versão do arquivo; nada é enviado sem a pessoa pedir.
+ * Com estatísticas configuradas no site, a pessoa pode enviar o retorno anônimo; sem isso, copia o resumo. */
+function Feedback({ dest, fb, open, onChange, onCopy, copied, copyFailed, summary, onSend }: {
+  dest: string; fb?: FeedbackT; open: boolean; onChange: (f: FeedbackT) => void; onCopy: () => void; copied: boolean; copyFailed: boolean; summary: string; onSend: () => void;
+}) {
+  const answered = fb && fb.answer !== 'untested';
   return (
     <details open={open || !!fb} className="feedback">
       <summary>{t('Funcionou no {dest}?', { dest })}</summary>
@@ -235,7 +243,21 @@ function Feedback({ dest, fb, open, onChange, onCopy, copied }: { dest: string; 
             <label className="field">{t('Sistema (opcional)')}<input type="text" value={fb.os ?? ''} onChange={(e) => onChange({ ...fb, os: e.target.value })} placeholder="iOS 19, Android 16…" /></label>
           </div>
         )}
-        {fb && <div className="row"><button className="btn small ghost" onClick={onCopy}>{copied ? t('Copiado') : t('Copiar resumo do retorno')}</button><span className="xs muted">{t('Nada é enviado automaticamente. O resumo não inclui arquivos, rotas ou horários.')}</span></div>}
+        {fb && (
+          <div className="row">
+            {answered && feedbackSendable() && (fb.sent
+              ? <span className="small" role="status">{t('Retorno enviado. Obrigado!')}</span>
+              : <button className="btn small" onClick={onSend}>{t('Enviar retorno anônimo')}</button>)}
+            <button className="btn small ghost" onClick={onCopy}>{copied ? t('Copiado') : t('Copiar resumo do retorno')}</button>
+            <span className="xs muted">{answered && feedbackSendable()
+              ? t('Nada é enviado sem você tocar em Enviar. O envio leva só o editor, o resultado, o motivo, o número da versão e o tipo de sistema; nada de arquivos, nomes, rotas ou horários.')
+              : t('Nada é enviado automaticamente. O resumo não inclui arquivos, rotas ou horários.')}</span>
+          </div>
+        )}
+        {copyFailed && <p className="xs">{t('Não deu para copiar automaticamente. Selecione o texto:')} <code className="copy-text">{summary}</code></p>}
+        {fb?.answer === 'worked' && SUPPORT_URL && (
+          <p className="small support-line">{t('Que bom que funcionou! O PaceTake é gratuito; se ele te ajudou, você pode apoiar o projeto.')} <NewTab href={SUPPORT_URL}>{t('Apoie o PaceTake')}</NewTab></p>
+        )}
       </div>
     </details>
   );

@@ -3,6 +3,43 @@
 As versões seguem o rodapé do app (`APP_VERSION` em `src/core/destinations.ts`). O perfil de saída
 (`PROFILE_VERSION`) muda quando o conteúdo do FIT gerado muda.
 
+## 0.5.0 — 2026-12-04
+
+Site público, medição com privacidade e estrutura de apoio e anúncios (fase D, RF-12 a RF-17). Perfil de saída
+`pt-derivado-1.3.0`: o FIT gerado não mudou.
+
+**Site em getpacetake.com (RF-12, RF-17)**
+- Página inicial, cinco guias (DJI Mimo, Insta360 App, Insta360 Studio, horário original do vídeo e dados fora de
+  sincronia), compatibilidade e privacidade, em português, inglês e espanhol, com troca de idioma que leva à mesma
+  página no outro idioma.
+- A ferramenta passou para `/app/` e abre no idioma da página de onde a pessoa veio. O rodapé dela leva aos guias,
+  à compatibilidade e à privacidade.
+- Para buscadores: título e descrição por página, canonical, hreflang, Open Graph com imagem, sitemap, robots e
+  página de erro 404.
+- Compatibilidade pública: a situação de cada destino, o que não é suportado e os problemas conhecidos com a
+  alternativa.
+
+**Estatísticas anônimas (RF-13, RF-14)**
+- Visitas, sincronizações iniciadas e concluídas, destinos, downloads e a situação de cada clipe, sem cookies e
+  sem dados das atividades: nada de arquivos, nomes, rotas, coordenadas ou horários. Contam por padrão, com
+  "Desativar" no rodapé da ferramenta e "Desligar" na página de privacidade, e respeitam o Global Privacy
+  Control. Só o domínio oficial envia.
+- Retorno do editor: "Enviar retorno anônimo" depois de responder "Funcionou no …?", com o número da versão do
+  editor e o tipo de sistema, nunca o texto digitado. "Copiar resumo do retorno" continua disponível.
+- Passam a funcionar quando o ID do site no Umami for configurado. Eventos e cálculos em `docs/METRICAS.md`.
+
+**Apoio e anúncios (RF-15, RF-16)**
+- Apoio voluntário (Buy Me a Coffee): link no rodapé, página de apoio e um convite discreto depois de
+  "funcionou". Aparece quando o link for configurado, e nada é bloqueado.
+- AdSense preparado e desligado. Só com o ID do editor, o site ganha a meta tag de verificação e o `ads.txt`, sem
+  anúncios. Com o bloco de anúncio configurado, um espaço identificado só nos guias, que carrega depois de a
+  pessoa permitir; nunca na ferramenta.
+
+**Outros**
+- A resposta escolhida em "Funcionou no …?" aparece marcada.
+- O GitHub testa também o site completo (páginas, idiomas, 404, estatísticas e anúncios) antes de publicar.
+- Configuração pública do site em `.env.production`, com o passo a passo em `docs/CONFIGURACAO.md`.
+
 ## 0.4.0 — 2026-12-04
 
 Qualidade e experiência (prioridades P0 e P1 da especificação de evolução). Perfil de saída `pt-derivado-1.3.0`.

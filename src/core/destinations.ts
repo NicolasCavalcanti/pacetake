@@ -2,7 +2,7 @@ import type { DestinationId, IndicatorKey } from './types';
 import { tk } from '../i18n';
 
 export const PROFILE_VERSION = 'pt-derivado-1.3.0';
-export const APP_VERSION = '0.4.0';
+export const APP_VERSION = '0.5.0';
 
 export interface Destination {
   id: DestinationId;

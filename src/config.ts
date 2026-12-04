@@ -1,21 +1,52 @@
-// Configuração de publicação, lida no build das variáveis VITE_* (veja .env.example).
+// Configuração de publicação, lida no build das variáveis VITE_* (veja .env.example e docs/CONFIGURACAO.md).
 // Tudo o que depende de conta ou decisão do dono do projeto fica desligado quando vazio.
+import type { Lang } from './i18n';
 
 const env: Record<string, string | undefined> = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
 const clean = (v?: string) => (v ?? '').trim().replace(/\/+$/, '');
+/** Só endereços https (ou http em localhost, para testes) entram em links e envios. */
+export const safeUrl = (v: string) => (/^https:\/\/[^\s"'<>]+$/i.test(v) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/[^\s"'<>]*)?$/i.test(v) ? v : '');
 
-/** Endereço público do site, sem barra no fim. Troque pelo domínio oficial quando ele estiver no ar. */
-export const SITE_URL = clean(env.VITE_SITE_URL) || 'https://nicolascavalcanti.github.io/pacetake';
-/** Endereço da ferramenta. */
-export const APP_URL = `${SITE_URL}/`;
+/** Domínio oficial. Outro endereço (teste, espelho) entra por VITE_SITE_URL. */
+export const DEFAULT_SITE_URL = 'https://getpacetake.com';
+/** Endereço público do site, sem barra no fim. */
+export const SITE_URL = safeUrl(clean(env.VITE_SITE_URL)) || DEFAULT_SITE_URL;
+/** Caminho da ferramenta dentro do site: rota estática, sem depender de roteamento de SPA (RF-12). */
+export const APP_PATH = 'app/';
+export const APP_URL = `${SITE_URL}/${APP_PATH}`;
 
-/** Link externo de apoio (Ko-fi, GitHub Sponsors…). Vazio: o link não aparece. */
-export const SUPPORT_URL = clean(env.VITE_SUPPORT_URL);
+/** Páginas públicas que o app cita. O português fica na raiz; inglês e espanhol, em /en/ e /es/. */
+export type SitePageId = 'home' | 'compatibility' | 'privacy' | 'support';
+export const LANG_PREFIX: Record<Lang, string> = { pt: '', en: 'en/', es: 'es/' };
+export const PAGE_SLUG: Record<SitePageId, string> = { home: '', compatibility: 'compatibility/', privacy: 'privacy/', support: 'support/' };
+export const sitePath = (lang: Lang, page: SitePageId) => `${LANG_PREFIX[lang]}${PAGE_SLUG[page]}`;
+export const sitePageUrl = (lang: Lang, page: SitePageId, base = SITE_URL) => `${base}/${sitePath(lang, page)}`;
 
-/** Métricas agregadas opcionais (Umami). Sem ID do site, nada é carregado nem enviado. */
+/** Link externo de apoio (Ko-fi, GitHub Sponsors, Apoia.se…). Vazio: o apoio não aparece em lugar nenhum (RF-15). */
+export const SUPPORT_URL = safeUrl(clean(env.VITE_SUPPORT_URL));
+
+/** Contato para assuntos de privacidade (e-mail ou página). Vazio: a política não mostra contato. */
+export const CONTACT = clean(env.VITE_CONTACT);
+
+/** Estatísticas agregadas opcionais (Umami). Sem ID do site, nada é carregado nem enviado (RF-13). */
 export const ANALYTICS = {
-  provider: (clean(env.VITE_ANALYTICS_PROVIDER) || 'umami') as 'umami',
   siteId: clean(env.VITE_ANALYTICS_SITE_ID),
-  scriptUrl: clean(env.VITE_ANALYTICS_SCRIPT_URL) || 'https://cloud.umami.is/script.js',
+  /** Servidor do Umami: o Cloud por padrão; um Umami próprio entra aqui. */
+  host: safeUrl(clean(env.VITE_ANALYTICS_HOST)) || 'https://cloud.umami.is',
+  /** Retenção informada na política de privacidade; precisa bater com o plano do Umami (Hobby: 6 meses). */
+  retentionMonths: Math.max(1, Math.min(60, Number(clean(env.VITE_ANALYTICS_RETENTION_MONTHS)) || 6)),
+  /** optout: conta por padrão (anônimo, sem cookies), com opção de desligar; optin: só depois de a pessoa permitir. */
+  consent: (clean(env.VITE_ANALYTICS_CONSENT) === 'optin' ? 'optin' : 'optout') as ConsentMode,
 };
-export const analyticsConfigured = () => !!ANALYTICS.siteId;
+export type ConsentMode = 'optin' | 'optout';
+export const isSiteId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+export const analyticsConfigured = () => isSiteId(ANALYTICS.siteId);
+
+/**
+ * Anúncios (Google AdSense), só nos guias e só depois do consentimento (RF-16). Só o ID do editor (ca-pub-…):
+ * verificação do site no AdSense (meta tag e ads.txt), sem nenhum anúncio. Com o ID do bloco também: o espaço
+ * de anúncio aparece nos guias. Vazio: nada.
+ */
+export const ADS = { client: clean(env.VITE_ADSENSE_CLIENT), slot: clean(env.VITE_ADSENSE_SLOT) };
+export const isAdsClient = (client: string) => /^ca-pub-\d{10,20}$/.test(client);
+export const isAdsConfig = (a: { client: string; slot: string }) => isAdsClient(a.client) && /^\d{6,20}$/.test(a.slot);

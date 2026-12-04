@@ -21,8 +21,10 @@ for (const [pt, en, es] of ENTRIES) {
 const STORE_KEY = 'pacetake.lang';
 const isLang = (v: unknown): v is Lang => v === 'pt' || v === 'en' || v === 'es';
 
-/** Idioma salvo pela pessoa; senão, o do navegador (pt, en ou es); senão, inglês. */
+/** Idioma pedido no endereço (?lang=, vindo das páginas do site); senão, o salvo pela pessoa; senão, o do
+ * navegador (pt, en ou es); senão, inglês. */
 export function detectLang(): Lang {
+  try { const q = new URLSearchParams(location.search).get('lang'); if (isLang(q)) return q; } catch { /* sem endereço */ }
   try { const v = localStorage.getItem(STORE_KEY); if (isLang(v)) return v; } catch { /* sem armazenamento local */ }
   const nav = typeof navigator !== 'undefined' ? navigator : undefined;
   const list = nav ? (nav.languages?.length ? nav.languages : [nav.language]) : [];

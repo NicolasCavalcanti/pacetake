@@ -1,0 +1,89 @@
+# Configuração do site
+
+O que dá para ligar e desligar no PaceTake publicado, onde fica e o passo a passo de cada conta. Tudo o que
+depende de conta (estatísticas, apoio, anúncios) fica desligado enquanto o campo estiver vazio, e o app funciona
+igual com ou sem essas contas.
+
+## Onde fica
+
+- **`.env.production`**: a configuração do site oficial, versionada no repositório. É lida por `npm run build` e
+  pela publicação no GitHub Actions. Só valores públicos: tudo o que está ali aparece nas páginas publicadas.
+  Nunca coloque senha ou chave secreta nesse arquivo.
+- **`.env.example`**: lista todas as variáveis, com os valores padrão.
+- **`.env.local`** (fora do git): para testar outra combinação no seu computador.
+
+Para mudar o site publicado, edite `.env.production` no `main` (dá para fazer pelo próprio GitHub, no botão de
+editar o arquivo). O GitHub Actions roda todos os testes e publica em seguida, em alguns minutos.
+
+| Variável | Para que serve | Hoje |
+|---|---|---|
+| `VITE_SITE_URL` | Endereço oficial: links canônicos, sitemap, e o único domínio que envia estatísticas. | `https://getpacetake.com` |
+| `VITE_ANALYTICS_SITE_ID` | ID do site no Umami. Vazio: nada é enviado. | vazio |
+| `VITE_SUPPORT_URL` | Link de apoio (Buy Me a Coffee). Vazio: o apoio não aparece. | vazio |
+| `VITE_ADSENSE_CLIENT` | ID do editor no AdSense (`ca-pub-…`): verificação do site, sem anúncios. | vazio |
+| `VITE_ADSENSE_SLOT` | ID do bloco de anúncio: liga o espaço de anúncio nos guias. | vazio |
+| `VITE_CONTACT` | Contato para assuntos de privacidade (e-mail ou página). | vazio |
+| `VITE_ANALYTICS_HOST` | Servidor do Umami, se não for o Umami Cloud. | padrão |
+| `VITE_ANALYTICS_CONSENT` | `optout` (padrão): conta por padrão, com opção de desligar. `optin`: só com permissão. | padrão |
+| `VITE_ANALYTICS_RETENTION_MONTHS` | Retenção informada na política de privacidade. | padrão (6) |
+
+## Domínio e HTTPS
+
+O site está em `getpacetake.com`, configurado em **Settings > Pages > Custom domain** do repositório. Como a
+publicação é feita pelo GitHub Actions, não precisa de arquivo `CNAME` no repositório. O endereço antigo
+(`nicolascavalcanti.github.io/pacetake/`) e o `www` redirecionam para o domínio.
+
+Falta um passo: quando o GitHub terminar de emitir o certificado do domínio, marque **Enforce HTTPS** na mesma
+tela. Se a opção continuar indisponível por muito tempo, o GitHub sugere remover o domínio, digitá-lo de novo e
+salvar, e conferir se o DNS não tem registros sobrando (`A`, `AAAA` ou `CNAME` além dos do GitHub Pages).
+
+Todos os links internos do site são relativos, e a página de erro (404) parte da raiz do domínio sem o
+endereço completo, então o site funciona em http e em https.
+
+## Estatísticas (Umami)
+
+1. Crie a conta em [umami.is](https://umami.is) (o plano Hobby, gratuito, guarda os dados por 6 meses).
+2. Adicione o site: nome `PaceTake`, domínio `getpacetake.com`.
+3. Copie o **Website ID**: ele aparece ao editar o site, em Settings > Websites, e também no código de
+   rastreamento, como `data-website-id="…"`. É um código no formato `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`.
+4. Coloque em `VITE_ANALYTICS_SITE_ID` no `.env.production`. O código de rastreamento do Umami não precisa ser
+   colado no site: o PaceTake envia direto para a API do Umami, só com os eventos previstos.
+5. Depois da publicação, abra `getpacetake.com` e confira a visita em **Realtime** no Umami.
+
+Se mudar de plano, ajuste `VITE_ANALYTICS_RETENTION_MONTHS` (Pro: 24 meses; Business: 60), porque a política de
+privacidade informa esse prazo. O que é medido e como ler os números está em [METRICAS.md](METRICAS.md).
+
+## Apoio (Buy Me a Coffee)
+
+1. Crie a página em [buymeacoffee.com](https://buymeacoffee.com).
+2. Copie o endereço público, no formato `https://buymeacoffee.com/seu-usuario`, e coloque em `VITE_SUPPORT_URL`.
+
+Com o link configurado, aparecem: o link "Apoie o PaceTake" no rodapé do site e da ferramenta, a página
+`/support/` nos três idiomas e um convite discreto depois que a pessoa diz que o arquivo funcionou no editor.
+Nada é bloqueado nem interrompido: o PaceTake continua gratuito e completo.
+
+## Anúncios (Google AdSense)
+
+**Agora, para verificar a conta:** coloque só `VITE_ADSENSE_CLIENT` com o ID do editor (`ca-pub-` seguido de
+16 números; aparece nas informações da conta, nas configurações do AdSense). O site passa a ter a meta tag
+`google-adsense-account` em todas as páginas e o arquivo `getpacetake.com/ads.txt`. Nenhum anúncio aparece e
+nenhum script do Google é carregado. No AdSense, em **Sites**, adicione `getpacetake.com`, escolha a verificação
+por **meta tag** (ou por ads.txt), confirme e peça a revisão.
+
+**Depois da aprovação, para ligar:** crie um bloco de anúncio de display no AdSense e coloque o número do bloco
+(`data-ad-slot`) em `VITE_ADSENSE_SLOT`. Os anúncios ficam:
+
+- só nos guias, depois do conteúdo e do convite para a ferramenta, com o rótulo "Publicidade" e espaço reservado;
+- desligados até a pessoa tocar em "Mostrar anúncios" (a escolha fica no navegador e pode ser mudada na página de
+  privacidade), porque os anúncios do Google usam cookies;
+- nunca na ferramenta (`/app/`), na página inicial, na compatibilidade ou na privacidade.
+
+Antes de ligar para visitantes da Europa (EEE, Reino Unido e Suíça), veja a exigência do Google de uma plataforma
+de consentimento certificada para anúncios personalizados nessas regiões. O próprio AdSense oferece uma, em
+**Privacidade e mensagens**. Sem ela, esses visitantes recebem no máximo anúncios não personalizados ou limitados.
+
+## Conferir
+
+`npm run build` gera o site em `dist/` (ferramenta em `dist/app/`) e `npm run preview:site` o serve localmente.
+`node scripts/e2e-site.mjs` testa o site gerado e, num build de teste com todas as contas ligadas, confere que só
+saem os eventos previstos, que desligar funciona e que os anúncios só carregam depois de permitidos.

@@ -73,7 +73,7 @@ const RED = '#FF5A5A';
 
 /** Captura real da tela "Informações do arquivo" do app Insta360 (Android), com o caminho e a leitura da hora marcados.
  * Coordenadas no espaço da captura recortada (1220 px de largura). */
-function Insta360InfoShot() {
+export function Insta360InfoShot() {
   const badge = (cx: number, cy: number, n: string) => (
     <g>
       <circle cx={cx} cy={cy} r="30" fill={LIME} stroke="#101820" strokeWidth="3" />
