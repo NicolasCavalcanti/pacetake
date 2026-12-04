@@ -33,9 +33,10 @@ O site está em `getpacetake.com`, configurado em **Settings > Pages > Custom do
 publicação é feita pelo GitHub Actions, não precisa de arquivo `CNAME` no repositório. O endereço antigo
 (`nicolascavalcanti.github.io/pacetake/`) e o `www` redirecionam para o domínio.
 
-Falta um passo: quando o GitHub terminar de emitir o certificado do domínio, marque **Enforce HTTPS** na mesma
-tela. Se a opção continuar indisponível por muito tempo, o GitHub sugere remover o domínio, digitá-lo de novo e
-salvar, e conferir se o DNS não tem registros sobrando (`A`, `AAAA` ou `CNAME` além dos do GitHub Pages).
+O certificado do domínio já foi emitido (`https://getpacetake.com` funciona desde 04/12/2026). Deixe marcado
+**Enforce HTTPS** na mesma tela, para o endereço em http redirecionar para https. Se o certificado precisar ser
+emitido de novo e a opção ficar indisponível por muito tempo, o GitHub sugere remover o domínio, digitá-lo de novo
+e salvar, e conferir se o DNS não tem registros sobrando (`A`, `AAAA` ou `CNAME` além dos do GitHub Pages).
 
 Todos os links internos do site são relativos, e a página de erro (404) parte da raiz do domínio sem o
 endereço completo, então o site funciona em http e em https.

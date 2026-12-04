@@ -7,7 +7,7 @@ Leva uns 15 minutos por destino. A ordem sugerida começa pelo Insta360 App, que
 
 ## Antes de começar
 
-- Use a versão publicada em [getpacetake.com/app](http://getpacetake.com/app/) e anote a versão que aparece no rodapé.
+- Use a versão publicada em [getpacetake.com/app](https://getpacetake.com/app/) e anote a versão que aparece no rodapé.
 - Separe o FIT de uma atividade (até 10 MiB) e pelo menos dois vídeos gravados durante ela, copiados direto da
   câmera, em velocidade normal: um curto (menos de 2 minutos) e um longo (mais de 10 minutos).
 - Escolha vídeos com um momento fácil de reconhecer no meio, por exemplo uma parada, uma subida forte ou um sprint.
