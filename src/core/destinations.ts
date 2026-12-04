@@ -1,7 +1,7 @@
 import type { DestinationId, IndicatorKey } from './types';
 
 export const PROFILE_VERSION = 'pt-derivado-1.2.0';
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.2.1';
 
 export interface Destination {
   id: DestinationId;
@@ -38,6 +38,7 @@ export const DESTINATIONS: Destination[] = [
       'Confira os indicadores no começo e perto do fim do clipe.',
     ],
     notes: [
+      'Se o Mimo não encontrar os dados no vídeo, o início do clipe no PaceTake não bate com o da gravação. Confira data, hora e segundos pelo nome original do arquivo (DJI_AAAAMMDDHHMMSS), corrija no Diagnóstico e gere de novo.',
       'O ajuste de horário já está aplicado no arquivo. Não aplique outro ajuste no Mimo; se algo estiver fora do lugar, ajuste aqui e gere de novo.',
       'Câmera lenta, timelapse e vídeos com velocidade alterada não são suportados.',
     ],
@@ -60,6 +61,7 @@ export const DESTINATIONS: Destination[] = [
       'Confira os indicadores no começo e perto do fim. Exporte como vídeo plano (por exemplo, vertical para Reel).',
     ],
     notes: [
+      'Se o app disser que os dados do esporte não correspondem ao vídeo atual, o início do clipe no PaceTake não bate com o da gravação. O app mostra só hora e minuto; os segundos estão no nome do arquivo (VID_AAAAMMDD_HHMMSS). Corrija no Diagnóstico e gere de novo.',
       'Selecione o arquivo que termina em .fit ou .gpx. Um .zip aparece como arquivo incompatível no app.',
       'O GPX leva posição, altitude, horário, frequência cardíaca, cadência e temperatura. Velocidade e distância o app calcula pelo GPS; potência só vai no FIT.',
       'O ajuste de horário já está aplicado no arquivo. Evite usar a correção de horário do Stats; se precisar, ajuste aqui e gere de novo.',
@@ -85,6 +87,7 @@ export const DESTINATIONS: Destination[] = [
       'Confira os indicadores no começo e perto do fim. Exporte como vídeo plano.',
     ],
     notes: [
+      'Se o Studio não encontrar os dados no vídeo, o início do clipe no PaceTake não bate com o da gravação. Confira data, hora e segundos pelo nome do arquivo (VID_AAAAMMDD_HHMMSS), corrija no Diagnóstico e gere de novo.',
       'O Studio não tem correção de horário para Stats. Por isso este arquivo já sai com o ajuste aplicado; qualquer correção deve ser feita aqui no PaceTake.',
       'A documentação do Studio não lista frequência cardíaca entre os dados exibidos. O campo segue no arquivo, mas pode não aparecer.',
       'Vídeo com Stats deve ser exportado plano; 360° esférico com Stats não é suportado.',

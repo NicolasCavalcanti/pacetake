@@ -11,6 +11,9 @@ Todo o processamento acontece no navegador: nenhum arquivo, rota ou horário é 
 1. **Arquivos** — destino, FIT da atividade, vídeos (MP4, MOV, INSV; LRV/LRF são agrupados) ou cadastro manual.
 2. **Diagnóstico** — período, pausas, intervalos sem amostras, indicadores; confirmação de vídeo original;
    início do vídeo lido automaticamente dos metadados (RF05 v1.2), pedindo só data, hora HH:MM:SS, fuso ou duração que faltarem, com "Editar horário".
+   Sem o nome original da câmera (cópia da galeria, que no Android chega como `1000263193.mp4`, ou cadastro manual),
+   a pessoa pode colar o nome original (`VID_AAAAMMDD_HHMMSS…` ou `DJI_AAAAMMDDHHMMSS…`) para preencher data e hora
+   com segundos: o app Insta360 mostra só hora e minuto, e em clipes curtos poucos segundos de erro impedem o casamento.
 3. **Sincronização** — linha do tempo, ajuste global Δ, exceção por clipe, conferência de um acontecimento
    (prévia de vídeo opcional), cobertura e consentimento para arquivo parcial.
 4. **Resultado** — geração em Web Worker com cancelamento, validação interna, FIT individual, ZIP com relatório

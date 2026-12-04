@@ -3,7 +3,7 @@ import { analyzeFit } from '../fit';
 import { activityWindow, computeCoverage, deriveFit } from '../engine';
 import { makeActivityFit, makeMp4 } from './fixtures';
 import { readMp4Meta } from '../mp4';
-import { groupFiles, parseCameraName } from '../naming';
+import { groupFiles, isGalleryPickerName, parseCameraName, wallFromOriginalName } from '../naming';
 import { wallClockToInstant, tzOffsetMinutes } from '../time';
 import { CrcCalculator, Decoder, Stream } from '@garmin/fitsdk';
 import { buildGpx } from '../gpx';
@@ -291,5 +291,29 @@ describe('compatibilidade do FIT gerado com leitores de terceiros (Insta360)', (
     expect(g.xml).toContain('<name>a&lt;b&gt;&amp;&quot;c&quot;</name>');
     expect(g.xml).toContain('<desc>x &amp; y</desc>');
     expect(g.xml).toContain('<trkpt lat="0.0000000" lon="0.0000000"><time>2026-11-28T14:41:29Z</time></trkpt>');
+  });
+});
+
+describe('nome original colado pela pessoa (segundos do início)', () => {
+  it('lê data e hora com segundos de nomes Insta360 e DJI, com ou sem extensão e espaços', () => {
+    expect(wallFromOriginalName('VID_20261128_123047_00_003.insv')?.wall).toEqual({ y: 2026, mo: 11, d: 28, h: 12, mi: 30, s: 47 });
+    expect(wallFromOriginalName('  PRO_VID_20261128_123047_00_003  ')?.brand).toBe('insta360');
+    expect(wallFromOriginalName('VID_20261128_123047')?.wall.s).toBe(47);
+    expect(wallFromOriginalName('DJI_20261128114126_0001_D.MP4')?.wall).toEqual({ y: 2026, mo: 11, d: 28, h: 11, mi: 41, s: 26 });
+    expect(wallFromOriginalName('1000263193.mp4')).toBeUndefined();
+    expect(wallFromOriginalName('VID_20261328_123047')).toBeUndefined();
+  });
+  it('o início com segundos é o que faz o arquivo cobrir o vídeo', () => {
+    const w = wallFromOriginalName('VID_20261128_123047_00_003.insv')!.wall;
+    expect(wallClockToInstant(w, 'America/Sao_Paulo')).toBe(Date.parse('2026-11-28T15:30:47Z'));
+    // digitar só hora e minuto (12:30:00) deixa um vídeo de 23 s sem nenhum segundo em comum com o arquivo
+    const typed = wallClockToInstant({ ...w, s: 0 }, 'America/Sao_Paulo');
+    expect(typed + 23_000).toBeLessThan(Date.parse('2026-11-28T15:30:47Z'));
+  });
+  it('reconhece o nome numérico que a galeria do Android entrega', () => {
+    expect(isGalleryPickerName('1000263193.mp4')).toBe(true);
+    expect(isGalleryPickerName('1000263193')).toBe(true);
+    expect(isGalleryPickerName('VID_20261128_123047_00_003.insv')).toBe(false);
+    expect(isGalleryPickerName('20261128_120000.mp4')).toBe(false);
   });
 });

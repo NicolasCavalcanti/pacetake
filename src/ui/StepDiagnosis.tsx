@@ -6,6 +6,7 @@ import { INDICATOR_LABEL, type DestinationId } from '../core/types';
 import { fmtDur, fmtInstant, fmtOffset, listTimeZones, parseDur, tzOffsetMinutes, wallClockToInstant } from '../core/time';
 import { NeedsPanel, Notice, Pill, StatusPill } from './common';
 import { TimeHelp } from './TimeHelp';
+import { isGalleryPickerName, parseCameraName, wallFromOriginalName } from '../core/naming';
 import { destinationMismatch, isTimed, originLabel, type Clip } from './model';
 import {
   applyDraft, applyZoneToPending, coverageOf, editorBase, editorSig, initialDraft, isBlocked, liveDraft, needsOnlyZone, pendingText,
@@ -183,6 +184,10 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
     : editing ? '' : 'lido do arquivo');
   const cov = coverageOf(p, clip);
   const needsInput = !clip.confirmed || !clip.durationS;
+  // sem o nome original da câmera (cópia da galeria ou cadastro manual), a hora com segundos vem do nome original
+  const noCameraName = !parseCameraName(clip.name).wall;
+  const fromGallery = isGalleryPickerName(clip.name);
+  const secondsZero = noCameraName && /:00$/.test(d.time);
 
   const apply = () => {
     const r = applyDraft(clip, d);
@@ -235,6 +240,12 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
           )}
           {editing && <Notice tone="info" title="Alterando data ou horário">O valor lido do arquivo fica guardado. A geração deste clipe fica suspensa até você aplicar ou cancelar.</Notice>}
           {clip.ext === 'insv' && needsInput && <p className="small muted">INSV sem leitura automática: informe o início e a duração exibidos no editor Insta360; você pode gerar o FIT sem reproduzir este arquivo aqui.</p>}
+          {fromGallery && (
+            <Notice tone="warn" title="Este vídeo veio da galeria, sem o nome original.">
+              A galeria do celular troca o nome do vídeo por um número, e a data e a hora do nome se perdem. Copie o nome original no app da câmera e cole abaixo: a data e a hora, com segundos, são preenchidas sozinhas.
+            </Notice>
+          )}
+          {noCameraName && <OriginalNameField onWall={(w) => set({ date: fmtDateBR(w), time: fmtTimeHMS(w) })} />}
 
           <div className="grid-2" style={{ gap: 12 }}>
             <FieldOrValue label="Dia da gravação (data)" note={mark('date')} show value="" onOpen={() => undefined}>
@@ -242,6 +253,7 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
             </FieldOrValue>
             <FieldOrValue label="Horário de início da gravação" note={mark('time')} show value="" onOpen={() => undefined}>
               <input type="text" inputMode="numeric" value={d.time} onChange={(e) => set({ time: maskTime(e.target.value) })} placeholder="HH:MM:SS (ex.: 11:41:26)" aria-label="Horário de início, HH:MM:SS" />
+              {secondsZero && <span className="xs seconds-hint">Segundos em 00? O app Insta360 mostra só hora e minuto. Os segundos estão no nome do arquivo (VID_AAAAMMDD_HHMMSS), e um erro de poucos segundos já faz o app não achar os dados.</span>}
             </FieldOrValue>
             <FieldOrValue label="Fuso da gravação" note={mark('tz')} show value="" onOpen={() => undefined}>
               <ZoneSelect value={d.tz} onChange={(v) => set({ tz: v })} at={at} />
@@ -263,6 +275,22 @@ export function ClipTimeEditor({ p, updateClip, clip, drafts, setDraft }: StepCt
         </div>
       )}
     </div>
+  );
+}
+
+/** Campo para colar o nome original da câmera; preenche data e hora com segundos. */
+function OriginalNameField({ onWall }: { onWall: (w: { y: number; mo: number; d: number; h: number; mi: number; s: number }) => void }) {
+  const [v, setV] = useState('');
+  const parsed = v.trim() ? wallFromOriginalName(v) : undefined;
+  return (
+    <label className="field" id="original-name">
+      <span>Nome original do arquivo <span className="muted" style={{ fontWeight: 400 }}>· opcional, preenche data e hora com segundos</span></span>
+      <input type="text" value={v} spellCheck={false} autoComplete="off" placeholder="Ex.: VID_20261128_123047_00_003.insv"
+        onChange={(e) => { setV(e.target.value); const r = wallFromOriginalName(e.target.value); if (r) onWall(r.wall); }} />
+      {!v.trim() && <span className="xs muted">No app Insta360: abra o vídeo no álbum, toque na engrenagem e em Informações do arquivo. No DJI Mimo: informações do vídeo.</span>}
+      {parsed && <span className="xs" style={{ color: 'var(--success)', fontWeight: 600 }}>Lido do nome: {fmtDateBR(parsed.wall)}, {fmtTimeHMS(parsed.wall)}. Confira o fuso abaixo.</span>}
+      {v.trim() && !parsed && <span className="xs" style={{ color: 'var(--warn)', fontWeight: 600 }}>Não reconheci este nome. Ele começa com VID_ (Insta360) ou DJI_ (DJI), seguido da data e da hora.</span>}
+    </label>
   );
 }
 

@@ -6,6 +6,7 @@ import { SPORT_LABEL } from '../core/fit';
 import { fmtDur, fmtInstant, fmtOffset, tzOffsetMinutes, listTimeZones, parseDur, parseInputWall, wallClockToInstant } from '../core/time';
 import { NeedsPanel, Notice, Pill, StatusPill } from './common';
 import { destinationMismatch } from './model';
+import { wallFromOriginalName } from '../core/naming';
 
 interface Props extends StepCtx {
   onFit: (f: File) => void;
@@ -50,7 +51,18 @@ export function StepFiles(props: Props) {
   const [mTz, setMTz] = useState(p.timeZone);
   const [mDur, setMDur] = useState('');
   const [mErr, setMErr] = useState<string | null>(null);
+  const [mOrig, setMOrig] = useState('');
   const zones = listTimeZones();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const mOrigParsed = mOrig.trim() ? wallFromOriginalName(mOrig) : undefined;
+  const onOrig = (v: string) => {
+    setMOrig(v);
+    const r = wallFromOriginalName(v);
+    if (!r) return;
+    const w = r.wall;
+    setMStart(`${w.y}-${pad(w.mo)}-${pad(w.d)}T${pad(w.h)}:${pad(w.mi)}:${pad(w.s)}`);
+    if (!mName.trim()) setMName(v.trim().replace(/\.[^.]+$/, ''));
+  };
 
   const submitManual = () => {
     const w = parseInputWall(mStart);
@@ -60,7 +72,7 @@ export function StepFiles(props: Props) {
     if (d === null || d <= 0) return setMErr('Informe uma duração positiva, por exemplo 30:21.');
     setMErr(null);
     props.onManual(mName.trim(), wallClockToInstant(w, mTz), mTz, d, `${mStart} ${mTz}`);
-    setMName(''); setMStart(''); setMDur(''); setShowManual(false);
+    setMName(''); setMStart(''); setMDur(''); setMOrig(''); setShowManual(false);
   };
 
   const mPreviewEnd = (() => {
@@ -119,14 +131,22 @@ export function StepFiles(props: Props) {
 
         <section className="stack" id="sec-vid" aria-labelledby="vid-h">
           <h3 id="vid-h"><span className="kind video">Clipes de vídeo</span></h3>
-          <Drop options={[{ id: 'vid-in', label: 'Escolher vídeos', accept: 'video/*', primary: true }, { id: 'vid-any', label: 'Outros arquivos (INSV, LRV, LRF)' }]} multiple title="Arraste os vídeos originais"
+          <Drop options={[{ id: 'vid-in', label: 'Escolher vídeos', accept: 'video/*', primary: true }, { id: 'vid-any', label: 'Gerenciador de arquivos (INSV, LRV, LRF)' }]} multiple title="Arraste os vídeos originais"
             hint={`MP4 (DJI, Insta360 plano) ou INSV (Insta360 360°). Até ${MAX_CLIPS} gravações. O app lê só os metadados.`} onFiles={props.onVideos} />
+          <p className="xs muted" id="android-gallery-tip">
+            No Android, a galeria entrega o vídeo com um número no lugar do nome original (por exemplo, 1000263193.mp4), e a data e a hora com segundos que estão no nome se perdem. Prefira o gerenciador de arquivos. Se usar a galeria, cole o nome original do arquivo no Diagnóstico.
+          </p>
           <button className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => setShowManual((v) => !v)} aria-expanded={showManual}>
             {showManual ? 'Fechar cadastro manual' : '+ Cadastrar clipe sem o arquivo'}
           </button>
           {showManual && (
             <div className="card soft stack">
               <TimeHelp defaultOpen />
+              <label className="field">Nome original do arquivo (opcional, preenche data e hora com segundos)
+                <input type="text" value={mOrig} spellCheck={false} autoComplete="off" onChange={(e) => onOrig(e.target.value)} placeholder="Ex.: VID_20261128_123047_00_003.insv" />
+                {mOrigParsed && <span className="xs" style={{ color: 'var(--success)', fontWeight: 600 }}>Lido do nome: início preenchido com segundos. Confira o fuso.</span>}
+                {mOrig.trim() && !mOrigParsed && <span className="xs" style={{ color: 'var(--warn)', fontWeight: 600 }}>Não reconheci este nome. Ele começa com VID_ (Insta360) ou DJI_ (DJI), seguido da data e da hora.</span>}
+              </label>
               <label className="field">Nome do clipe<input type="text" value={mName} onChange={(e) => setMName(e.target.value)} placeholder="Ex.: Trilha_01" /></label>
               <div className="grid-2" style={{ gap: 12 }}>
                 <label className="field">Início (data e hora)<input type="datetime-local" step={1} value={mStart} onChange={(e) => setMStart(e.target.value)} /></label>

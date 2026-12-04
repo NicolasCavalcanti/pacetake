@@ -60,6 +60,21 @@ export function parseCameraName(name: string): ParsedName {
   return { brand: 'other', ext, groupKey: `file:${name.toLowerCase()}`, role: ext === 'lrv' || ext === 'lrf' ? 'previa' : 'principal', roleLabel: 'Gravação' };
 }
 
+/** Lê data e hora, com segundos, de um nome original de câmera digitado ou colado pela pessoa
+ * (ex.: VID_20261128_123047_00_003.insv ou DJI_20261128114126_0001_D.MP4). */
+export function wallFromOriginalName(input: string): { wall: WallClock; brand: 'dji' | 'insta360' } | undefined {
+  const s = input.trim();
+  const ins = /(?:VID|LRV|IMG)_(\d{8})_(\d{6})/i.exec(s);
+  if (ins) { const w = wallFrom(ins[1], ins[2]); if (w) return { wall: w, brand: 'insta360' }; }
+  const dji = /DJI_(\d{8})(\d{6})/i.exec(s);
+  if (dji) { const w = wallFrom(dji[1], dji[2]); if (w) return { wall: w, brand: 'dji' }; }
+  return undefined;
+}
+
+/** Nome só com números (ex.: 1000263193.mp4): é como a galeria do Android entrega o vídeo ao navegador,
+ * sem o nome original da câmera. */
+export const isGalleryPickerName = (name: string) => /^\d{6,}(\.[a-z0-9]+)?$/i.test(name.trim());
+
 export const VIDEO_EXTS = ['mp4', 'mov', 'insv', 'lrv', 'lrf'];
 
 export interface GroupedFile<T> { item: T; parsed: ParsedName }

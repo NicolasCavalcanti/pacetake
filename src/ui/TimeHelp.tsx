@@ -4,9 +4,15 @@ import { useState } from 'react';
 // As telas são ilustrações simplificadas, não capturas dos apps (que mudam de versão para versão).
 
 type Brand = 'dji' | 'insta360';
-const EXAMPLE: Record<Brand, { app: string; file: string; date: string; time: string; dur: string }> = {
-  dji: { app: 'DJI Mimo', file: 'DJI_20261128114126_0001_D.MP4', date: '28/11/2026', time: '11:41:26', dur: '30:21' },
-  insta360: { app: 'Insta360', file: 'VID_20261128_123000_00_003.insv', date: '28/11/2026', time: '12:30:00', dur: '05:00' },
+const EXAMPLE: Record<Brand, { app: string; file: string; date: string; time: string; shown: string; dur: string; sheet: string; where: string }> = {
+  dji: {
+    app: 'DJI Mimo', file: 'DJI_20261128114126_0001_D.MP4', date: '28/11/2026', time: '11:41:26', shown: '28/11/2026 · 11:41', dur: '30:21',
+    sheet: 'Vídeo original', where: 'Abra o vídeo original no álbum do DJI Mimo e veja as informações do arquivo.',
+  },
+  insta360: {
+    app: 'Insta360', file: 'VID_20261128_123047_00_003.insv', date: '28/11/2026', time: '12:30:47', shown: '28/11/2026 · 12:30', dur: '00:23',
+    sheet: 'Informações do arquivo', where: 'No app Insta360, abra o vídeo no álbum, toque na engrenagem e em Informações do arquivo.',
+  },
 };
 
 function Phone({ ok, title, chip, day, sheetTitle, rows, label }: {
@@ -45,7 +51,7 @@ function Phone({ ok, title, chip, day, sheetTitle, rows, label }: {
           <g key={r.k}>
             <text x="26" y={y} fontSize="8.5" fill="var(--text-2)">{r.k}</text>
             {r.mark && <rect x="22" y={y + 4} width="136" height="18" rx="4" fill={ok ? 'var(--lime)' : 'var(--error-soft)'} />}
-            <text x="26" y={y + 17} fontSize={r.mono ? 7.6 : 11} fontWeight={r.mono ? 500 : 700} fill={r.mark && ok ? '#101820' : 'var(--text)'}
+            <text x="26" y={y + 17} fontSize={r.mono ? Math.min(7.6, 128 / (r.v.length * 0.6)) : 11} fontWeight={r.mono ? 500 : 700} fill={r.mark && ok ? '#101820' : 'var(--text)'}
               fontFamily={r.mono ? 'ui-monospace, Menlo, monospace' : undefined}>{r.v}</text>
           </g>
         );
@@ -67,6 +73,7 @@ export function TimeHelp({ defaultOpen = false }: { defaultOpen?: boolean }) {
       <p className="small">
         <strong>Veja a data e o horário no app da câmera</strong> (DJI Mimo ou Insta360), <strong>não na galeria do celular</strong>.
         {' '}A galeria mostra quando o vídeo foi salvo ou exportado no celular, que pode ser outro dia e outro horário.
+        {' '}<strong>Os segundos importam:</strong> o app da câmera pode mostrar só hora e minuto, mas o nome original do arquivo traz a hora completa.
       </p>
       <details open={defaultOpen}>
         <summary>Ver onde encontrar (ilustração)</summary>
@@ -78,10 +85,10 @@ export function TimeHelp({ defaultOpen = false }: { defaultOpen?: boolean }) {
           </div>
           <div className="help-shots">
             <figure>
-              <Phone ok title="Álbum" chip="Câmera" day={ex.date} sheetTitle="Vídeo original"
-                label={`Ilustração: álbum do app ${ex.app} com o vídeo original, gravado em ${ex.date} às ${ex.time}`}
-                rows={[{ k: 'Gravado em', v: `${ex.date} · ${ex.time}`, mark: true }, { k: 'Arquivo', v: ex.file, mono: true }, { k: 'Duração', v: ex.dur }]} />
-              <figcaption className="xs"><strong style={{ color: 'var(--success)' }}>Use: app da câmera.</strong> Abra o vídeo original no álbum do {ex.app} e use a data e a hora em que a gravação começou.</figcaption>
+              <Phone ok title="Álbum" chip="Câmera" day={ex.date} sheetTitle={ex.sheet}
+                label={`Ilustração: informações do vídeo original no app ${ex.app}; o nome ${ex.file} indica início em ${ex.date} às ${ex.time}`}
+                rows={[{ k: 'Gravado em', v: ex.shown }, { k: 'Nome do arquivo', v: ex.file, mono: true, mark: true }, { k: 'Duração', v: ex.dur }]} />
+              <figcaption className="xs"><strong style={{ color: 'var(--success)' }}>Use: app da câmera.</strong> {ex.where} Copie o nome do arquivo: ele traz a data e a hora com segundos.</figcaption>
             </figure>
             <figure>
               <Phone ok={false} title="Galeria" day="Hoje" sheetTitle="Detalhes"
@@ -91,7 +98,7 @@ export function TimeHelp({ defaultOpen = false }: { defaultOpen?: boolean }) {
             </figure>
           </div>
           <p className="xs muted">
-            Dica: o nome do arquivo original da câmera já traz o início. <span className="num">{ex.file}</span> = {ex.date}, {ex.time}.
+            O nome do arquivo original traz o início com segundos: <span className="num">{ex.file}</span> = {ex.date}, {ex.time}. Cole esse nome no campo Nome original do arquivo e a data e a hora são preenchidas sozinhas.
           </p>
           <p className="xs muted">Ilustração simplificada, não é captura de tela: nos apps, os nomes e a posição dos botões mudam conforme a versão.</p>
         </div>
