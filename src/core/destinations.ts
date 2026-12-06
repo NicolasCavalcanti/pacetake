@@ -2,7 +2,7 @@ import type { DestinationId, IndicatorKey } from './types';
 import { tk } from '../i18n';
 
 export const PROFILE_VERSION = 'pt-derivado-1.3.0';
-export const APP_VERSION = '0.5.1';
+export const APP_VERSION = '0.5.2';
 
 export interface Destination {
   id: DestinationId;
@@ -35,12 +35,12 @@ export const DESTINATIONS: Destination[] = [
     summary: tk('Clipes de câmeras DJI editados no celular.'),
     importSteps: [
       tk('Salve o arquivo FIT no celular (se baixou o ZIP, extraia antes).'),
-      tk('No DJI Mimo, abra o clipe original, gravado pela câmera, e não um vídeo exportado pelo editor do Mimo (dji_export_…). Em File Info, a data e a hora devem ser as do início da gravação.'),
-      tk('Entre no editor e abra o painel de dados (Dashboard). Escolha importar arquivo e selecione o FIT deste clipe.'),
-      tk('Confira os indicadores no começo e perto do fim do clipe.'),
+      tk('No DJI Mimo, conecte a câmera e toque no ícone do álbum na tela inicial. Abra o clipe pelo álbum da câmera, e não um vídeo do celular já exportado pelo Mimo (dji_export_…): segundo a DJI, a exportação muda a hora do vídeo e os dados deixam de casar. Em File Info, a data e a hora devem ser as do início da gravação.'),
+      tk('Toque em Dashboard. Em Importação de dados, escolha Importar c/ dados esportivos (o item com ícone de pasta) e selecione o FIT deste clipe.'),
+      tk('Confira os indicadores no começo e perto do fim do clipe. Só depois exporte o vídeo.'),
     ],
     notes: [
-      tk('Se o Mimo disser que o tempo do arquivo de dados esportivos é incompatível com o tempo de gravação do vídeo, confira se o vídeo é o original. Num vídeo exportado pelo editor do Mimo, ele compara os dados com a hora da exportação. Aplique o painel no clipe original e só depois exporte.'),
+      tk('Se o Mimo disser que o tempo do arquivo de dados esportivos é incompatível com o tempo de gravação do vídeo, o vídeo aberto provavelmente já foi exportado pelo Mimo. Abra o clipe pelo álbum da câmera, com a câmera conectada, aplique o painel e só depois exporte.'),
       tk('Se o Mimo não encontrar os dados no vídeo, o início do clipe no PaceTake não bate com o da gravação. Confira data, hora e segundos pelo nome original do arquivo (DJI_AAAAMMDDHHMMSS), corrija em Conferir sincronização e gere de novo.'),
       tk('O ajuste de horário já está aplicado no arquivo. Não aplique outro ajuste no Mimo; se algo estiver fora do lugar, ajuste aqui e gere de novo.'),
       tk('Câmera lenta, timelapse e vídeos com velocidade alterada não são suportados.'),

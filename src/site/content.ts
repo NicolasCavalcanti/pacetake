@@ -266,9 +266,9 @@ export const COMPAT_PAGE = {
         es: 'DJI Mimo: "tiempo del archivo incompatible con el tiempo de grabación"',
       },
       v: {
-        pt: 'O vídeo aberto no Mimo provavelmente é uma exportação do editor do próprio Mimo (dji_export_…), e nela o Mimo usa a hora da exportação. Abra o clipe original, aplique o painel nele e só depois exporte. Veja o [guia do DJI Mimo](guide:dji-mimo).',
-        en: 'The video opened in Mimo is probably an export from the Mimo editor itself (dji_export_…), and on it Mimo uses the export time. Open the original clip, add the dashboard to it and only then export. See the [DJI Mimo guide](guide:dji-mimo).',
-        es: 'El vídeo abierto en Mimo probablemente es una exportación del propio editor de Mimo (dji_export_…), y en ella Mimo usa la hora de la exportación. Abre el clip original, añádele el panel y solo después exporta. Mira la [guía de DJI Mimo](guide:dji-mimo).',
+        pt: 'O vídeo aberto no Mimo provavelmente já foi exportado pelo próprio Mimo (dji_export_…). Segundo a ajuda da DJI, a exportação muda a hora do vídeo e os dados deixam de casar. Conecte a câmera, abra o clipe pelo álbum da câmera, aplique o painel e só depois exporte. Veja o [guia do DJI Mimo](guide:dji-mimo).',
+        en: 'The video opened in Mimo was probably already exported by Mimo itself (dji_export_…). According to DJI\'s help, exporting changes the video time and the data no longer matches. Connect the camera, open the clip from the camera album, add the dashboard and only then export. See the [DJI Mimo guide](guide:dji-mimo).',
+        es: 'El vídeo abierto en Mimo probablemente ya fue exportado por el propio Mimo (dji_export_…). Según la ayuda de DJI, la exportación cambia la hora del vídeo y los datos dejan de coincidir. Conecta la cámara, abre el clip desde el álbum de la cámara, añade el panel y solo después exporta. Mira la [guía de DJI Mimo](guide:dji-mimo).',
       },
     },
     {

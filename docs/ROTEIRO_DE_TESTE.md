@@ -36,11 +36,14 @@ Leva uns 15 minutos por destino. A ordem sugerida começa pelo Insta360 App, que
 
 ### DJI Mimo (celular)
 
-1. Abra a filmagem original do clipe, não uma versão editada ou exportada. Um vídeo exportado pelo editor do
-   Mimo se chama `dji_export_…_editor.mp4` e não serve: nele, o Mimo usa a hora da exportação.
+1. No Mimo, conecte a câmera e toque no ícone do álbum na tela inicial. Abra o clipe pelo álbum da câmera, não
+   um vídeo do celular. Um vídeo já exportado pelo Mimo (`dji_export_…_editor.mp4`) não serve: segundo a ajuda
+   da DJI, a exportação muda a hora do vídeo e os dados deixam de casar.
 2. Em File Info, confira se a data e a hora são as do início da gravação (as mesmas do clipe no PaceTake).
-3. No editor, abra o painel de dados (Dashboard), escolha importar arquivo e selecione o `.fit` do clipe.
-4. Se o Mimo recusar ou não encontrar os dados, anote a mensagem exata e a hora que aparece em File Info.
+3. Toque em Dashboard e, em Importação de dados, escolha Importar c/ dados esportivos (o item com ícone de pasta).
+   Selecione o `.fit` do clipe.
+4. Se o Mimo recusar ou não encontrar os dados, anote a mensagem exata, a hora que aparece em File Info e de onde
+   o clipe foi aberto (álbum da câmera ou do celular).
 
 ### Insta360 Studio (computador, versão 5.7.6 ou mais recente)
 

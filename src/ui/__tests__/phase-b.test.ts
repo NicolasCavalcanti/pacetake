@@ -23,10 +23,10 @@ describe('filmagem original por gravação (RF-05)', () => {
   it('sinais vêm dos metadados e do nome; sem sinal não há pergunta', () => {
     expect(footageSignals({ ok: true, bytesRead: 0, encoder: 'Lavf60.3.100', fps: 30 }, 'DJI_0001.MP4')).toHaveLength(1);
     expect(footageSignals({ ok: true, bytesRead: 0, fps: 120 }, 'DJI_0001.MP4')[0]).toMatch(/câmera lenta/);
-    // vídeo exportado pelo editor do Mimo: um aviso só, o específico (o Mimo usa a hora da exportação)
+    // vídeo exportado pelo Mimo: um aviso só, o específico (a exportação muda a hora; usar o clipe do álbum da câmera)
     const mimo = footageSignals({ ok: true, bytesRead: 0, fps: 60 }, 'dji_export_20261205_151902_1796500811977_editor.mp4');
     expect(mimo).toHaveLength(1);
-    expect(mimo[0]).toMatch(/editor do DJI Mimo.*hora da exportação/);
+    expect(mimo[0]).toMatch(/exportado pelo DJI Mimo.*álbum da câmera/);
     expect(footageSignals(undefined, 'passeio_editor.mp4')).toHaveLength(1);
     expect(footageSignals(undefined, 'DJI_20261205151902_0001_D.MP4')).toHaveLength(0);
     expect(footageSignals({ ok: true, bytesRead: 0, fps: 2 }, 'VID_1.mp4')[0]).toMatch(/timelapse/);

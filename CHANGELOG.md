@@ -3,6 +3,18 @@
 As versões seguem o rodapé do app (`APP_VERSION` em `src/core/destinations.ts`). O perfil de saída
 (`PROFILE_VERSION`) muda quando o conteúdo do FIT gerado muda.
 
+## 0.5.2 — 2026-12-06
+
+Segundo teste no DJI Mimo, de novo com um vídeo já exportado pelo Mimo, e a mesma recusa. O FIT gerado não mudou
+(perfil `pt-derivado-1.3.0`).
+
+- A ajuda da DJI sobre importar FIT confirma a causa: um vídeo já exportado pelo Mimo muda de hora e não casa com
+  os dados. A importação deve ser feita na filmagem original, aberta pelo álbum da câmera, com a câmera conectada.
+- Os passos do Mimo seguem esse caminho: conectar a câmera, abrir o clipe pelo álbum da câmera, Dashboard >
+  Importação de dados > Importar c/ dados esportivos, e só depois exportar.
+- O aviso para vídeo com nome de exportação do Mimo, a observação sobre a mensagem de tempo incompatível, a página
+  de compatibilidade e o guia de dados fora de sincronia dizem o mesmo.
+
 ## 0.5.1 — 2026-12-06
 
 Primeiro teste real no DJI Mimo (Android, DJI Osmo Nano). O FIT gerado não mudou (perfil `pt-derivado-1.3.0`).

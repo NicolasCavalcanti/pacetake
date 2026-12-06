@@ -89,7 +89,7 @@ export function footageSignals(meta: Mp4Meta | undefined, name: string): string[
   if (meta?.encoder && REEXPORT_HINT.test(meta.encoder)) out.push(t('O vídeo indica reexportação por "{encoder}". Use a filmagem original da câmera.', { encoder: meta.encoder }));
   if (meta?.fps && meta.fps >= 100) out.push(t('Gravação a {fps} qps. Se for câmera lenta, o fluxo não é suportado.', { fps: Math.round(meta.fps) }));
   if (meta?.fps && meta.fps > 0 && meta.fps < 10) out.push(t('Taxa de quadros muito baixa: pode ser timelapse, que não é suportado.'));
-  if (MIMO_EXPORT.test(name)) out.push(t('Vídeo exportado pelo editor do DJI Mimo ({name}). Para o painel do Mimo, use o clipe original: num vídeo exportado, o Mimo compara os dados com a hora da exportação e recusa o arquivo.', { name }));
+  if (MIMO_EXPORT.test(name)) out.push(t('Vídeo exportado pelo DJI Mimo ({name}). Para o painel do Mimo, abra o clipe pelo álbum da câmera: num vídeo já exportado, a hora muda e o Mimo recusa os dados.', { name }));
   else if (EDITED_NAME.test(name)) out.push(t('O nome do arquivo sugere uma versão editada ou exportada ({name}).', { name }));
   return out;
 }
