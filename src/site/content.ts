@@ -260,6 +260,18 @@ export const COMPAT_PAGE = {
   knownH: { pt: 'Problemas conhecidos e alternativas', en: 'Known problems and alternatives', es: 'Problemas conocidos y alternativas' },
   known: [
     {
+      k: {
+        pt: 'DJI Mimo: "tempo do arquivo incompatível com o tempo de gravação"',
+        en: 'DJI Mimo: "sports data file time incompatible with the recording time"',
+        es: 'DJI Mimo: "tiempo del archivo incompatible con el tiempo de grabación"',
+      },
+      v: {
+        pt: 'O vídeo aberto no Mimo provavelmente é uma exportação do editor do próprio Mimo (dji_export_…), e nela o Mimo usa a hora da exportação. Abra o clipe original, aplique o painel nele e só depois exporte. Veja o [guia do DJI Mimo](guide:dji-mimo).',
+        en: 'The video opened in Mimo is probably an export from the Mimo editor itself (dji_export_…), and on it Mimo uses the export time. Open the original clip, add the dashboard to it and only then export. See the [DJI Mimo guide](guide:dji-mimo).',
+        es: 'El vídeo abierto en Mimo probablemente es una exportación del propio editor de Mimo (dji_export_…), y en ella Mimo usa la hora de la exportación. Abre el clip original, añádele el panel y solo después exporta. Mira la [guía de DJI Mimo](guide:dji-mimo).',
+      },
+    },
+    {
       k: { pt: 'Editor recusa o .fit', en: 'Editor rejects the .fit', es: 'El editor rechaza el .fit' },
       v: { pt: 'No Insta360 App e no Insta360 Studio, use o .gpx do mesmo clipe, gerado junto.', en: 'In the Insta360 app and Insta360 Studio, use the .gpx of the same clip, generated alongside.', es: 'En la app Insta360 e Insta360 Studio, usa el .gpx del mismo clip, generado junto.' },
     },

@@ -13,7 +13,7 @@ import { CompatPage, GuidePage, HomePage, NotFoundPage, PrivacyPage, SupportPage
 import { HTML_LANG, SITE_LANGS, type PageDef, type PageKind, type SiteConfig } from './types';
 
 /** Data de revisão do conteúdo do site. Atualize ao mudar textos, guias ou a matriz. */
-export const SITE_UPDATED = '2026-12-04';
+export const SITE_UPDATED = '2026-12-06';
 
 /** Configuração a partir das variáveis do build (src/config.ts). */
 export function siteConfigFromEnv(): SiteConfig {

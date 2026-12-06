@@ -3,6 +3,20 @@
 As versões seguem o rodapé do app (`APP_VERSION` em `src/core/destinations.ts`). O perfil de saída
 (`PROFILE_VERSION`) muda quando o conteúdo do FIT gerado muda.
 
+## 0.5.1 — 2026-12-06
+
+Primeiro teste real no DJI Mimo (Android, DJI Osmo Nano). O FIT gerado não mudou (perfil `pt-derivado-1.3.0`).
+
+- O Mimo recusou o arquivo com "Tempo do arquivo de dados esportivos incompatível com o tempo de gravação de
+  vídeo". O vídeo aberto era uma exportação do editor do próprio Mimo, e nela o Mimo usa a hora da exportação,
+  não a da gravação; o FIT cobria a gravação. Causa provável, a confirmar com o clipe original.
+- Os passos do Mimo pedem o clipe original e mandam conferir em File Info se a hora é a do início da gravação.
+  As observações do Mimo explicam essa mensagem e o que fazer: aplicar o painel no clipe original e só depois
+  exportar.
+- Um vídeo com nome de exportação do Mimo (`dji_export_…`) pede confirmação, com o motivo.
+- A página de compatibilidade traz a mensagem do Mimo entre os problemas conhecidos, e o DJI Mimo passa a
+  "Em teste", com o teste registrado.
+
 ## 0.5.0 — 2026-12-04
 
 Site público, medição com privacidade e estrutura de apoio e anúncios (fase D, RF-12 a RF-17). Perfil de saída

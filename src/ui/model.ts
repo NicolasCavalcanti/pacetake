@@ -79,7 +79,9 @@ export const reasonLabel = (id?: string) => FEEDBACK_REASONS.find((r) => r.id ==
 export interface Feedback { answer: FeedbackAnswer; reason?: string; appVersion?: string; os?: string; key?: string; /** retorno anônimo enviado (RF-14) */ sent?: boolean }
 
 const REEXPORT_HINT = /(lavf|ffmpeg|handbrake|capcut|premiere|davinci|imovie|final cut|vn video|inshot|adobe|videoleap)/i;
-const EDITED_NAME = /(capcut|inshot|videoleap|quik|[_ -]edit(ed)?\b|export)/i;
+const EDITED_NAME = /(capcut|inshot|videoleap|quik|[_ -]edit(ed|or)?\b|export)/i;
+/** Vídeo exportado pelo editor do DJI Mimo: dji_export_AAAAMMDD_HHMMSS_<milissegundos>_editor.mp4 */
+const MIMO_EXPORT = /^dji_export_/i;
 
 /** Sinais de que o arquivo não é a filmagem original (reexportação, câmera lenta, timelapse). Ausência de sinal não prova nada. */
 export function footageSignals(meta: Mp4Meta | undefined, name: string): string[] {
@@ -87,7 +89,8 @@ export function footageSignals(meta: Mp4Meta | undefined, name: string): string[
   if (meta?.encoder && REEXPORT_HINT.test(meta.encoder)) out.push(t('O vídeo indica reexportação por "{encoder}". Use a filmagem original da câmera.', { encoder: meta.encoder }));
   if (meta?.fps && meta.fps >= 100) out.push(t('Gravação a {fps} qps. Se for câmera lenta, o fluxo não é suportado.', { fps: Math.round(meta.fps) }));
   if (meta?.fps && meta.fps > 0 && meta.fps < 10) out.push(t('Taxa de quadros muito baixa: pode ser timelapse, que não é suportado.'));
-  if (EDITED_NAME.test(name)) out.push(t('O nome do arquivo sugere uma versão editada ou exportada ({name}).', { name }));
+  if (MIMO_EXPORT.test(name)) out.push(t('Vídeo exportado pelo editor do DJI Mimo ({name}). Para o painel do Mimo, use o clipe original: num vídeo exportado, o Mimo compara os dados com a hora da exportação e recusa o arquivo.', { name }));
+  else if (EDITED_NAME.test(name)) out.push(t('O nome do arquivo sugere uma versão editada ou exportada ({name}).', { name }));
   return out;
 }
 

@@ -112,8 +112,9 @@ toda alteração. A publicação no GitHub Pages só acontece no `main` e só de
 
 ## Compatibilidade e homologação
 
-Nenhum destino está homologado ainda. O Insta360 App está em teste (Android, Insta360 X5); o DJI Mimo e o
-Insta360 Studio ainda não tiveram importação real. A situação de cada destino fica em `src/core/compat.ts`, que o
+Nenhum destino está homologado ainda. O Insta360 App (Android, Insta360 X5) e o DJI Mimo (Android, DJI Osmo Nano)
+estão em teste; o Insta360 Studio ainda não teve importação real. No Mimo, o painel de dados precisa do clipe
+original: num vídeo exportado pelo editor do Mimo, ele compara os dados com a hora da exportação. A situação de cada destino fica em `src/core/compat.ts`, que o
 app mostra na escolha do destino e no resultado, e os testes ficam registrados em
 [docs/HOMOLOGACAO.md](docs/HOMOLOGACAO.md). Para testar, siga o [roteiro](docs/ROTEIRO_DE_TESTE.md).
 

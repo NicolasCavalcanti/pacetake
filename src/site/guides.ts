@@ -380,9 +380,9 @@ export const GUIDES: GuideDef[] = [
       { h2: { pt: '5. O vídeo foi editado ou mudou de velocidade', en: '5. The video was edited or its speed changed', es: '5. El vídeo se editó o cambió de velocidad' } },
       {
         p: {
-          pt: 'Versões exportadas por outros apps, câmera lenta e timelapse mudam o tempo do vídeo. Use a filmagem original; o PaceTake avisa quando encontra sinais de vídeo editado.',
-          en: 'Versions exported by other apps, slow motion and timelapse change video time. Use the original footage; PaceTake warns you when it finds signs of an edited video.',
-          es: 'Las versiones exportadas por otras apps, la cámara lenta y el timelapse cambian el tiempo del vídeo. Usa la grabación original; PaceTake avisa cuando encuentra señales de vídeo editado.',
+          pt: 'Versões exportadas por outros apps, câmera lenta e timelapse mudam o tempo do vídeo. Use a filmagem original; o PaceTake avisa quando encontra sinais de vídeo editado. Isso vale também para o editor do DJI Mimo: num vídeo exportado por ele (dji_export_…), o Mimo usa a hora da exportação e recusa os dados com a mensagem de tempo incompatível com a gravação.',
+          en: 'Versions exported by other apps, slow motion and timelapse change video time. Use the original footage; PaceTake warns you when it finds signs of an edited video. This also applies to the DJI Mimo editor: on a video it exported (dji_export_…), Mimo uses the export time and rejects the data with the message about time incompatible with the recording.',
+          es: 'Las versiones exportadas por otras apps, la cámara lenta y el timelapse cambian el tiempo del vídeo. Usa la grabación original; PaceTake avisa cuando encuentra señales de vídeo editado. Esto vale también para el editor de DJI Mimo: en un vídeo exportado por él (dji_export_…), Mimo usa la hora de la exportación y rechaza los datos con el mensaje de tiempo incompatible con la grabación.',
         },
       },
     ],

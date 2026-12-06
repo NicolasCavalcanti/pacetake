@@ -49,11 +49,14 @@ export const COMPAT_TONE: Record<CompatStatus, 'success' | 'warn' | 'neutral' | 
 export const COMPAT: CompatEntry[] = [
   {
     destination: 'mimo',
-    status: 'nao-testado',
-    updated: '2026-12-04',
-    summary: tk('Ainda sem importação real registrada. O arquivo segue o perfil FIT de atividade, mas a compatibilidade só vale depois do teste no app.'),
-    workaround: tk('Se o Mimo não achar os dados, confira o início do clipe com segundos pelo nome original (DJI_AAAAMMDDHHMMSS) e gere de novo.'),
-    tests: [],
+    status: 'em-teste',
+    updated: '2026-12-06',
+    summary: tk('Em teste no Android com uma DJI Osmo Nano. No primeiro teste, o Mimo recusou o arquivo num vídeo exportado pelo editor do Mimo, provavelmente porque compara os dados com a hora da exportação. Falta repetir com o clipe original.'),
+    workaround: tk('Use no Mimo o clipe original, não um vídeo exportado pelo editor do Mimo. Se o Mimo não achar os dados, confira o início do clipe com segundos pelo nome original (DJI_AAAAMMDDHHMMSS) e gere de novo.'),
+    tests: [
+      { date: '2026-12-06', appVersion: '0.5.0', device: 'Android', camera: 'DJI Osmo Nano', recording: tk('MP4 exportado pelo editor do Mimo'), import: 'recusado',
+        outcome: tk('O Mimo recusou: "Tempo do arquivo de dados esportivos incompatível com o tempo de gravação de vídeo". O vídeo era uma exportação do editor do Mimo, feita quase duas horas depois da gravação, e o FIT cobria o horário da gravação. Causa provável: o Mimo compara os dados com a hora da exportação. Falta repetir com o clipe original.') },
+    ],
   },
   {
     destination: 'insta360-app',
