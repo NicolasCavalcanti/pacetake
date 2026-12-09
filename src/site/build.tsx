@@ -5,15 +5,15 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ADS, ANALYTICS, APP_PATH, CONTACT, SITE_URL, SUPPORT_URL, analyticsConfigured, isAdsClient, isAdsConfig, sitePath, type SitePageId } from '../config';
+import { ADS, ANALYTICS, APP_PATH, CONTACT, OWNER_NAME, REPO_URL, SITE_URL, SUPPORT_URL, analyticsConfigured, isAdsClient, isAdsConfig, sitePath, type SitePageId } from '../config';
 import { APP_VERSION } from '../core/destinations';
 import { getLang, setLang } from '../i18n';
 import { GUIDES } from './guides';
-import { CompatPage, GuidePage, HomePage, NotFoundPage, PrivacyPage, SupportPage, guidePath, relPath, type Assets, type Ctx } from './render';
+import { AboutPage, CompatPage, ContactPage, GuidePage, GuidesIndexPage, HomePage, NotFoundPage, PrivacyPage, SupportPage, TermsPage, guidePath, relPath, type Assets, type Ctx } from './render';
 import { HTML_LANG, SITE_LANGS, type PageDef, type PageKind, type SiteConfig } from './types';
 
 /** Data de revisão do conteúdo do site. Atualize ao mudar textos, guias ou a matriz. */
-export const SITE_UPDATED = '2026-12-06';
+export const SITE_UPDATED = '2026-12-09';
 
 /** Configuração a partir das variáveis do build (src/config.ts). */
 export function siteConfigFromEnv(): SiteConfig {
@@ -21,6 +21,8 @@ export function siteConfigFromEnv(): SiteConfig {
     siteUrl: SITE_URL,
     supportUrl: SUPPORT_URL,
     contact: CONTACT,
+    repoUrl: REPO_URL,
+    owner: OWNER_NAME,
     analytics: analyticsConfigured()
       ? { siteId: ANALYTICS.siteId, host: ANALYTICS.host, retentionMonths: ANALYTICS.retentionMonths, consent: ANALYTICS.consent }
       : { siteId: '', host: ANALYTICS.host, retentionMonths: ANALYTICS.retentionMonths, consent: ANALYTICS.consent },
@@ -36,9 +38,13 @@ const paths = (id: SitePageId) => Object.fromEntries(SITE_LANGS.map((l) => [l, s
 export function sitePages(cfg: SiteConfig): PageDef[] {
   const pages: PageDef[] = [
     { id: 'home', kind: 'home', paths: paths('home') },
+    { id: 'guides', kind: 'guides', paths: paths('guides') },
     ...GUIDES.map((g): PageDef => ({ id: `guide:${g.id}`, kind: 'guide', guide: g, paths: Object.fromEntries(SITE_LANGS.map((l) => [l, guidePath(g.id, l)])) as PageDef['paths'] })),
     { id: 'compatibility', kind: 'compatibility', paths: paths('compatibility') },
+    { id: 'about', kind: 'about', paths: paths('about') },
+    { id: 'contact', kind: 'contact', paths: paths('contact') },
     { id: 'privacy', kind: 'privacy', paths: paths('privacy') },
+    { id: 'terms', kind: 'terms', paths: paths('terms') },
   ];
   if (cfg.supportUrl) pages.push({ id: 'support', kind: 'support', paths: paths('support') });
   return pages;
@@ -46,6 +52,10 @@ export function sitePages(cfg: SiteConfig): PageDef[] {
 
 const VIEWS: Record<PageKind, (c: Ctx) => React.ReactElement> = {
   home: (c) => <HomePage c={c} />,
+  guides: (c) => <GuidesIndexPage c={c} />,
+  about: (c) => <AboutPage c={c} />,
+  contact: (c) => <ContactPage c={c} />,
+  terms: (c) => <TermsPage c={c} />,
   guide: (c) => <GuidePage c={c} g={c.page.guide!} />,
   compatibility: (c) => <CompatPage c={c} />,
   privacy: (c) => <PrivacyPage c={c} />,
