@@ -3,6 +3,20 @@
 As versões seguem o rodapé do app (`APP_VERSION` em `src/core/destinations.ts`). O perfil de saída
 (`PROFILE_VERSION`) muda quando o conteúdo do FIT gerado muda.
 
+## Site — 2026-12-09
+
+Preparação do site para a revisão do Google AdSense. A ferramenta (`/app/`) e o FIT gerado não mudaram.
+
+- Seis guias novos nos três idiomas: exportar o FIT do Garmin Connect; exportar do Strava, COROS, Polar, Suunto e
+  Apple Watch; FIT, GPX ou TCX; como gravar para ter dados no vídeo; fuso horário e horário de verão; vários
+  clipes de uma atividade. Os guias ganham tabela simples, autoria e seção no índice.
+- Índice de guias (`/guias/`, `/en/guides/`, `/es/guias/`) por etapa, ligado no menu e na trilha de navegação.
+- Páginas Sobre, Contato e Termos de uso, ligadas no rodapé de todas as páginas, com aviso de marcas de terceiros.
+  Sem e-mail configurado, o contato aponta para as issues do GitHub.
+- Política de privacidade: com o ID do editor do AdSense, traz o texto exigido pelo Google (cookies de
+  fornecedores terceiros, Configurações de anúncios, fornecedores e uso de dados de sites parceiros), além de
+  cookies e armazenamento, links externos, direitos (LGPD e GDPR), mudanças e contato.
+
 ## 0.5.2 — 2026-12-06
 
 Segundo teste no DJI Mimo, de novo com um vídeo já exportado pelo Mimo, e a mesma recusa. O FIT gerado não mudou

@@ -22,7 +22,9 @@ editar o arquivo). O GitHub Actions roda todos os testes e publica em seguida, e
 | `VITE_SUPPORT_URL` | Link de apoio (Buy Me a Coffee). Vazio: o apoio não aparece. | vazio |
 | `VITE_ADSENSE_CLIENT` | ID do editor no AdSense (`ca-pub-…`): verificação do site, sem anúncios. | `ca-pub-2482023752745520` |
 | `VITE_ADSENSE_SLOT` | ID do bloco de anúncio: liga o espaço de anúncio nos guias. | vazio |
-| `VITE_CONTACT` | Contato para assuntos de privacidade (e-mail ou página). | vazio |
+| `VITE_CONTACT` | Contato público (e-mail ou página), na página Contato e na privacidade. Vazio: só as issues do GitHub. | `pacetake2026@gmail.com` |
+| `VITE_OWNER_NAME` | Nome de quem mantém o site, em Sobre e como autor dos guias. Vazio: "desenvolvedor independente". | vazio |
+| `VITE_REPO_URL` | Repositório público (issues como canal de contato, links em Sobre e Termos). | padrão |
 | `VITE_ANALYTICS_HOST` | Servidor do Umami, se não for o Umami Cloud. | padrão |
 | `VITE_ANALYTICS_CONSENT` | `optout` (padrão): conta por padrão, com opção de desligar. `optin`: só com permissão. | padrão |
 | `VITE_ANALYTICS_RETENTION_MONTHS` | Retenção informada na política de privacidade. | padrão (6) |
@@ -72,6 +74,14 @@ nenhum script do Google é carregado. No AdSense, em **Sites**, adicione `getpac
 por **meta tag** (ou por ads.txt), confirme e peça a revisão. Não use a opção do código do AdSense (o script
 `adsbygoogle.js`): o site não o coloca no cabeçalho, porque ele carregaria o Google em todas as páginas, sem
 permissão, e poderia ligar anúncios automáticos fora dos guias.
+
+**O que o site já tem para a revisão:** páginas Sobre (`/about/`), Contato (`/contact/`), Termos de uso
+(`/terms/`) e índice de guias (`/guias/`), links para elas no rodapé de todas as páginas, aviso de marcas de
+terceiros, autoria nos guias e, na política de privacidade, o texto que o AdSense exige (cookies de fornecedores
+terceiros, incluindo o Google; Configurações de anúncios; lista de fornecedores e link para "como o Google usa
+dados de sites parceiros"). Esse texto aparece assim que `VITE_ADSENSE_CLIENT` está preenchido, antes mesmo de
+ligar o bloco de anúncio. Antes de pedir a revisão, preencha `VITE_CONTACT` com um e-mail e, de preferência,
+`VITE_OWNER_NAME`, cadastre o site no Google Search Console e envie o `sitemap.xml`.
 
 **Depois da aprovação, para ligar:** crie um bloco de anúncio de display no AdSense e coloque o número do bloco
 (`data-ad-slot`) em `VITE_ADSENSE_SLOT`. Os anúncios ficam:

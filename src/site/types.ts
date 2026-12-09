@@ -13,8 +13,12 @@ export interface SiteConfig {
   siteUrl: string;
   /** link externo de apoio; vazio: sem apoio */
   supportUrl: string;
-  /** contato de privacidade (e-mail ou página); vazio: sem contato */
+  /** contato público (e-mail ou página); vazio: só o canal do GitHub (repoUrl) */
   contact: string;
+  /** código-fonte público, com as issues como canal de contato */
+  repoUrl: string;
+  /** nome de quem mantém o site; vazio: "desenvolvedor independente" */
+  owner: string;
   analytics: { siteId: string; host: string; retentionMonths: number; consent: 'optin' | 'optout' };
   /** client sozinho: só verificação do site no AdSense; client e slot: espaço de anúncio nos guias. */
   ads: { client: string; slot: string };
@@ -23,7 +27,12 @@ export interface SiteConfig {
   updated: string;
 }
 
-export type GuideId = 'dji-mimo' | 'insta360-app' | 'insta360-studio' | 'original-time' | 'out-of-sync';
+export type GuideId =
+  | 'dji-mimo' | 'insta360-app' | 'insta360-studio' | 'original-time' | 'out-of-sync'
+  | 'export-garmin' | 'export-other' | 'file-formats' | 'recording-tips' | 'time-zones' | 'multiple-clips';
+
+/** Seções do índice de guias. */
+export type GuideGroup = 'editors' | 'export' | 'sync' | 'record';
 
 /** Bloco de conteúdo de um guia. */
 export type Block =
@@ -39,7 +48,9 @@ export type Block =
   | { compat: DestinationId }
   /** captura do app Insta360 com o caminho até o horário com segundos */
   | { figure: 'insta360-info' }
-  | { callout: Tri };
+  | { callout: Tri }
+  /** tabela simples: cabeçalho e linhas, cada célula nos três idiomas */
+  | { table: { head: Tri[]; rows: Tri[][] } };
 
 export interface GuideDef {
   id: GuideId;
@@ -51,11 +62,12 @@ export interface GuideDef {
   /** frase curta para as listas de guias */
   card: Tri;
   dest?: DestinationId;
+  group: GuideGroup;
   body: Block[];
   related: GuideId[];
 }
 
-export type PageKind = 'home' | 'guide' | 'compatibility' | 'privacy' | 'support';
+export type PageKind = 'home' | 'guides' | 'guide' | 'compatibility' | 'privacy' | 'support' | 'about' | 'contact' | 'terms';
 export interface PageDef {
   id: string;
   kind: PageKind;

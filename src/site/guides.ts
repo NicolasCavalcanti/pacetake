@@ -1,5 +1,6 @@
 // Guias públicos por problema (RF-12, RF-17). Cada guia existe em português, inglês e espanhol, com o
 // endereço no idioma. Passos e observações por editor vêm de src/core/destinations.ts (iguais aos do app).
+import { MORE_GUIDES } from './guides-more';
 import type { GuideDef, GuideId } from './types';
 
 const prepare = (nameHint: { pt: string; en: string; es: string }, dest: { pt: string; en: string; es: string }) => [
@@ -19,6 +20,7 @@ const prepare = (nameHint: { pt: string; en: string; es: string }, dest: { pt: s
 export const GUIDES: GuideDef[] = [
   {
     id: 'dji-mimo',
+    group: 'editors',
     dest: 'mimo',
     slug: { pt: 'dji-mimo-dados-do-relogio', en: 'dji-mimo-watch-data', es: 'dji-mimo-datos-del-reloj' },
     title: {
@@ -80,6 +82,7 @@ export const GUIDES: GuideDef[] = [
   },
   {
     id: 'insta360-app',
+    group: 'editors',
     dest: 'insta360-app',
     slug: { pt: 'insta360-app-stats-com-fit', en: 'insta360-app-stats-fit', es: 'insta360-app-stats-con-fit' },
     title: {
@@ -141,6 +144,7 @@ export const GUIDES: GuideDef[] = [
   },
   {
     id: 'insta360-studio',
+    group: 'editors',
     dest: 'insta360-studio',
     slug: { pt: 'insta360-studio-stats-com-fit', en: 'insta360-studio-stats-fit', es: 'insta360-studio-stats-con-fit' },
     title: {
@@ -187,6 +191,7 @@ export const GUIDES: GuideDef[] = [
   },
   {
     id: 'original-time',
+    group: 'sync',
     slug: { pt: 'horario-original-do-video', en: 'original-recording-time', es: 'hora-original-del-video' },
     title: {
       pt: 'Como achar o horário original de gravação de um vídeo',
@@ -311,6 +316,7 @@ export const GUIDES: GuideDef[] = [
   },
   {
     id: 'out-of-sync',
+    group: 'sync',
     slug: { pt: 'dados-fora-de-sincronia', en: 'data-out-of-sync', es: 'datos-desincronizados' },
     title: {
       pt: 'Dados fora de sincronia no vídeo: causas e como ajustar',
@@ -389,6 +395,8 @@ export const GUIDES: GuideDef[] = [
     related: ['original-time', 'dji-mimo', 'insta360-app'],
   },
 ];
+
+GUIDES.push(...MORE_GUIDES);
 
 export const guideById = (id: GuideId) => GUIDES.find((g) => g.id === id)!;
 export const GUIDE_DIR = { pt: 'guias/', en: 'en/guides/', es: 'es/guias/' } as const;
