@@ -19,7 +19,7 @@ editar o arquivo). O GitHub Actions roda todos os testes e publica em seguida, e
 |---|---|---|
 | `VITE_SITE_URL` | Endereço oficial: links canônicos, sitemap, e o único domínio que envia estatísticas. | `https://getpacetake.com` |
 | `VITE_ANALYTICS_SITE_ID` | ID do site no Umami. Vazio: nada é enviado. | vazio |
-| `VITE_GTM_ID` | Contêiner do Google (`GTM-…`) com o Google Analytics, nas páginas públicas e só com permissão. Vazio: nada. | `GTM-5FRFSSNG` |
+| `VITE_GTM_ID` | Contêiner do Google (`GTM-…`) com o Google Analytics, nas páginas públicas e só com permissão. Vazio: nada. | `GTM-5GNCB2SG` |
 | `VITE_SUPPORT_URL` | Link de apoio (Buy Me a Coffee). Vazio: o apoio não aparece. | vazio |
 | `VITE_ADSENSE_CLIENT` | ID do editor no AdSense (`ca-pub-…`): verificação do site, sem anúncios. | `ca-pub-9817281883981475` |
 | `VITE_ADSENSE_SLOT` | ID do bloco de anúncio: liga o espaço de anúncio nos guias. | vazio |
