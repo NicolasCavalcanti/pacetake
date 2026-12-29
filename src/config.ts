@@ -60,9 +60,13 @@ export const isSiteId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 export const analyticsConfigured = () => isSiteId(ANALYTICS.siteId);
 
 /**
- * Google Analytics, pelo contêiner do Gerenciador de Tags (GTM-…): só nas páginas públicas e só depois de a pessoa
- * permitir, porque usa cookies. Nunca na ferramenta (/app/). Vazio: nada.
+ * Google Analytics, pelo contêiner do Gerenciador de Tags (GTM-…), só nas páginas públicas e nunca na ferramenta
+ * (/app/). A tag fica no HTML, com todos os cookies negados até a pessoa permitir (Consent Mode). GA_ID é a
+ * propriedade (G-…) que está dentro do contêiner: serve para desligar os envios de quem recusa. Precisa dos dois;
+ * faltando um, nada.
  */
+export const GA_ID = clean(env.VITE_GA_ID);
+export const isGaId = (v: string) => /^G-[A-Z0-9]{6,14}$/.test(v);
 export const GTM_ID = clean(env.VITE_GTM_ID);
 export const isGtmId = (v: string) => /^GTM-[A-Z0-9]{4,12}$/.test(v);
 

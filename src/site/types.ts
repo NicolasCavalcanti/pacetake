@@ -20,8 +20,8 @@ export interface SiteConfig {
   /** nome de quem mantém o site; vazio: "desenvolvedor independente" */
   owner: string;
   analytics: { siteId: string; host: string; retentionMonths: number; consent: 'optin' | 'optout' };
-  /** contêiner do Google (GTM-…) com o Google Analytics; vazio: sem Google Analytics */
-  gtmId: string;
+  /** Google Analytics: contêiner (GTM-…) e a propriedade dentro dele (G-…); null: sem Google Analytics */
+  google: { gtmId: string; gaId: string } | null;
   /** client sozinho: só verificação do site no AdSense; client e slot: espaço de anúncio nos guias. */
   ads: { client: string; slot: string };
   version: string;

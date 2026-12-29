@@ -5,11 +5,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ADS, ANALYTICS, APP_PATH, CONTACT, GTM_ID, OWNER_NAME, REPO_URL, SITE_URL, SUPPORT_URL, analyticsConfigured, isAdsClient, isAdsConfig, isGtmId, sitePath, type SitePageId } from '../config';
+import { ADS, ANALYTICS, APP_PATH, CONTACT, GA_ID, GTM_ID, OWNER_NAME, REPO_URL, SITE_URL, SUPPORT_URL, analyticsConfigured, isAdsClient, isAdsConfig, isGaId, isGtmId, sitePath, type SitePageId } from '../config';
 import { APP_VERSION } from '../core/destinations';
 import { getLang, setLang } from '../i18n';
 import { GUIDES } from './guides';
-import { AboutPage, CompatPage, ContactPage, GuidePage, GuidesIndexPage, HomePage, NotFoundPage, PrivacyPage, SupportPage, TermsPage, guidePath, relPath, type Assets, type Ctx } from './render';
+import { AboutPage, CompatPage, ContactPage, GuidePage, GuidesIndexPage, HomePage, NotFoundPage, PrivacyPage, SupportPage, TermsPage, googleTag, guidePath, relPath, type Assets, type Ctx } from './render';
 import { HTML_LANG, SITE_LANGS, type PageDef, type PageKind, type SiteConfig } from './types';
 
 /** Data de revisão do conteúdo do site. Atualize ao mudar textos, guias ou a matriz. */
@@ -26,7 +26,7 @@ export function siteConfigFromEnv(): SiteConfig {
     analytics: analyticsConfigured()
       ? { siteId: ANALYTICS.siteId, host: ANALYTICS.host, retentionMonths: ANALYTICS.retentionMonths, consent: ANALYTICS.consent }
       : { siteId: '', host: ANALYTICS.host, retentionMonths: ANALYTICS.retentionMonths, consent: ANALYTICS.consent },
-    gtmId: isGtmId(GTM_ID) ? GTM_ID : '',
+    google: isGtmId(GTM_ID) && isGaId(GA_ID) ? { gtmId: GTM_ID, gaId: GA_ID } : null,
     ads: { client: isAdsClient(ADS.client) ? ADS.client : '', slot: isAdsConfig(ADS) ? ADS.slot : '' },
     version: APP_VERSION,
     updated: SITE_UPDATED,
@@ -134,7 +134,7 @@ export function buildSite(outDir: string, cfg: SiteConfig = siteConfigFromEnv(),
       for (const lang of SITE_LANGS) {
         setLang(lang);
         const c: Ctx = { lang, cfg, page, assets };
-        const html = '<!DOCTYPE html>\n' + tidy(renderToStaticMarkup(VIEWS[page.kind](c)));
+        const html = '<!DOCTYPE html>\n' + tidy(renderToStaticMarkup(VIEWS[page.kind](c))).replace('<title>', () => `${googleTag(cfg)}<title>`);
         write(`${page.paths[lang]}index.html`, rewriteAssets(html, page.paths[lang]));
       }
     }

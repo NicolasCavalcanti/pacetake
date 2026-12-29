@@ -19,7 +19,8 @@ editar o arquivo). O GitHub Actions roda todos os testes e publica em seguida, e
 |---|---|---|
 | `VITE_SITE_URL` | Endereço oficial: links canônicos, sitemap, e o único domínio que envia estatísticas. | `https://getpacetake.com` |
 | `VITE_ANALYTICS_SITE_ID` | ID do site no Umami. Vazio: nada é enviado. | vazio |
-| `VITE_GTM_ID` | Contêiner do Google (`GTM-…`) com o Google Analytics, nas páginas públicas e só com permissão. Vazio: nada. | `GTM-5GNCB2SG` |
+| `VITE_GTM_ID` | Contêiner do Google (`GTM-…`) com o Google Analytics, nas páginas públicas, com cookies só com permissão. Vazio: nada. | `GTM-5GNCB2SG` |
+| `VITE_GA_ID` | Propriedade do Google Analytics (`G-…`) que está dentro do contêiner. Troque junto com ele. | `G-4MNWVEB1HV` |
 | `VITE_SUPPORT_URL` | Link de apoio (Buy Me a Coffee). Vazio: o apoio não aparece. | vazio |
 | `VITE_ADSENSE_CLIENT` | ID do editor no AdSense (`ca-pub-…`): verificação do site, sem anúncios. | `ca-pub-9817281883981475` |
 | `VITE_ADSENSE_SLOT` | ID do bloco de anúncio: liga o espaço de anúncio nos guias. | vazio |
@@ -59,19 +60,20 @@ privacidade informa esse prazo. O que é medido e como ler os números está em 
 
 ## Google Analytics
 
-O contêiner do Google está em `VITE_GTM_ID`. O script do Google só é carregado:
+O contêiner do Google está em `VITE_GTM_ID`, e a propriedade dentro dele, em `VITE_GA_ID`. **Troque os dois juntos**: com
+o ID da propriedade errado, a recusa deixa de desligar os envios. A tag fica no HTML de todas as páginas públicas
+(decisão de 29/12/2026, para o teste de instalação do Google encontrá-la), com o Consent Mode:
 
-- no domínio oficial, nas páginas públicas (início, guias, compatibilidade e demais páginas de texto);
-- depois de a pessoa tocar em **Permitir** na faixa do rodapé da tela (ou em **Ligar** na página de privacidade),
-  porque o Google Analytics usa cookies; os cookies de publicidade continuam negados (Consent Mode);
-- nunca na ferramenta (`/app/`): a medição automática do Google Analytics registra nomes de arquivos baixados, e
+- **sem resposta**: o script carrega com todos os cookies negados e o Google recebe a visita sem cookies;
+- **Permitir**: entram os cookies de estatística (`_ga`); os de publicidade continuam negados;
+- **recusar**, Global Privacy Control ou outro domínio: o script é baixado, mas nada da visita é enviado;
+- **nunca na ferramenta** (`/app/`): a medição automática do Google Analytics registra nomes de arquivos baixados, e
   o PaceTake promete que eles não saem do aparelho.
 
 Para conferir depois da publicação: abra `getpacetake.com`, toque em **Permitir** e veja a visita em
-**Relatórios > Tempo real** no Google Analytics. O botão **Testar instalação** do Google pode não achar a tag,
-porque ele visita o site sem dar a permissão. Quem não permite não é contado, então os números são um piso.
+**Relatórios > Tempo real** no Google Analytics. As visitas sem cookies não aparecem uma a uma nos relatórios.
 
-A tag da propriedade (`G-…`) fica dentro do contêiner, no Google: não coloque outra no site. A política de
+A tag da propriedade (`G-…`) já vem dentro do contêiner: não cole outra tag no site. A política de
 privacidade informa retenção de até 14 meses, o máximo do Google Analytics gratuito. Se ligar no contêiner outras
 tags (anúncios, remarketing, mapas de calor), atualize antes a política (`PRIVACY_PAGE`).
 

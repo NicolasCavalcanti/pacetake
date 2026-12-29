@@ -16,7 +16,7 @@ const ROOT = resolve(__dirname, '../../..');
 const SITE = 'https://getpacetake.com';
 const config = (over: Partial<SiteConfig> = {}): SiteConfig => ({
   ...siteConfigFromEnv(), siteUrl: SITE, supportUrl: '', contact: '',
-  analytics: { siteId: '', host: 'https://cloud.umami.is', retentionMonths: 6, consent: 'optout' }, gtmId: '', ads: { client: '', slot: '' }, ...over,
+  analytics: { siteId: '', host: 'https://cloud.umami.is', retentionMonths: 6, consent: 'optout' }, google: null, ads: { client: '', slot: '' }, ...over,
 });
 const FULL = config({
   supportUrl: 'https://buymeacoffee.com/pacetake', contact: 'privacidade@example.com',
@@ -179,14 +179,18 @@ describe('site público', () => {
     expect(visibleText(full.read('privacy/index.html'))).toContain('privacidade@example.com');
   });
 
-  it('Google Analytics: pede permissão em toda página, sem script do Google no HTML, e a política descreve', () => {
-    const ga = build(config({ gtmId: 'GTM-TEST123' }));
+  it('Google Analytics: tag no HTML de toda página, com os cookies negados antes, e a política descreve', () => {
+    const ga = build(config({ google: { gtmId: 'GTM-TEST123', gaId: 'G-TEST123' } }));
     for (const page of ga.res.pages) {
       for (const l of SITE_LANGS) {
         const html = ga.read(`${page.paths[l]}index.html`);
-        expect(html).toContain('"google":{"id":"GTM-TEST123"}');
+        expect(html).toContain('"google":{"gaId":"G-TEST123"}');
         expect(html).toContain('data-ga-ask="true" hidden=""');
-        expect(html).not.toContain('googletagmanager.com');
+        expect(html.split('https://www.googletagmanager.com/gtm.js?id=GTM-TEST123').length, 'uma tag só').toBe(2);
+        // o consentimento negado precisa vir antes do script do Google
+        const consent = html.indexOf("gtag('consent','default'");
+        expect(consent).toBeGreaterThan(0);
+        expect(consent).toBeLessThan(html.indexOf('googletagmanager.com/gtm.js'));
       }
     }
     for (const l of SITE_LANGS) {
@@ -199,6 +203,7 @@ describe('site público', () => {
       const off = plain.read(`${dir}privacy/index.html`);
       expect(off).not.toContain('Google Analytics');
       expect(off).not.toContain('data-ga');
+      expect(off).not.toContain('googletagmanager.com');
     }
   });
 

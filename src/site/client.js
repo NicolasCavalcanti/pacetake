@@ -66,23 +66,9 @@
     showStats();
   }
 
-  // --- Google Analytics (contêiner GTM), só depois de a pessoa permitir; nunca na ferramenta -----------------
+  // --- Google Analytics: a tag está no HTML com os cookies negados; aqui fica a escolha da pessoa -------------
   var G = cfg.google;
   var G_KEY = 'pacetake.google';
-  var gLoaded = false;
-  function loadGoogle() {
-    if (gLoaded || !official || gpc) return;
-    gLoaded = true;
-    window.dataLayer = window.dataLayer || [];
-    window.gtag = function () { window.dataLayer.push(arguments); };
-    // a permissão vale só para as estatísticas: os cookies de publicidade continuam negados
-    window.gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
-    window.gtag('js', new Date());
-    var s = document.createElement('script');
-    s.async = true;
-    s.src = 'https://www.googletagmanager.com/gtm.js?id=' + encodeURIComponent(G.id);
-    document.head.appendChild(s);
-  }
   function clearGoogleCookies() {
     var parts = location.hostname.split('.');
     document.cookie.split(';').forEach(function (c) {
@@ -99,7 +85,6 @@
     if (ask) ask.hidden = !official || gpc || v === 'granted' || v === 'denied';
     var el = document.querySelector('[data-ga-state]');
     if (el) el.textContent = gpc ? cfg.labels.gpc : v === 'granted' ? cfg.labels.on : v === 'denied' ? cfg.labels.off : cfg.labels.ask;
-    if (v === 'granted') loadGoogle();
   }
   if (G) {
     document.addEventListener('click', function (ev) {
@@ -111,12 +96,16 @@
       // sem armazenamento, a resposta vale só nesta página
       var ask = document.querySelector('[data-ga-ask]');
       if (ask) ask.hidden = true;
-      if (v === 'granted') loadGoogle();
-      if (v === 'denied') {
-        if (gLoaded) window.gtag('consent', 'update', { analytics_storage: 'denied' });
+      if (!official || gpc) return;
+      var key = 'ga-disable-' + G.gaId;
+      if (v === 'granted') {
+        window.gtag('consent', 'update', { analytics_storage: 'granted' });
+        // quem tinha recusado abriu a página com os envios desligados: recarrega para contar a visita
+        if (window[key]) location.reload();
+      } else {
+        window[key] = true;
+        window.gtag('consent', 'update', { analytics_storage: 'denied' });
         clearGoogleCookies();
-        // recarrega para tirar da página o script que já estava rodando
-        if (gLoaded) location.reload();
       }
     });
     showGoogle();
