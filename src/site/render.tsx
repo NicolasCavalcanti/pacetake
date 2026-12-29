@@ -73,6 +73,23 @@ const json = (o: unknown) => JSON.stringify(o).replace(/</g, '\\u003c');
 /** Anúncios ligados: ID do editor e do bloco. Só o ID do editor serve para verificar o site no AdSense. */
 export const adsOn = (cfg: SiteConfig) => Boolean(cfg.ads.client && cfg.ads.slot);
 
+/**
+ * Tag do Google, em HTML. A primeira parte precisa vir antes do gtm.js, e o React moveria um script async para o
+ * começo do <head>; por isso o build a insere no HTML pronto. Cookies negados até a pessoa permitir, e nenhum envio
+ * (ga-disable) de quem recusou, com Global Privacy Control ou fora do domínio oficial. O client.js cuida das mudanças.
+ */
+export const googleTag = (cfg: SiteConfig) => {
+  if (!cfg.google) return '';
+  const host = new URL(cfg.siteUrl).hostname;
+  return `<script>window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+(function(){var v=null;try{v=localStorage.getItem('pacetake.google')}catch(e){}
+var off=v==='denied'||navigator.globalPrivacyControl===true||['${host}','www.${host}'].indexOf(location.hostname)<0;
+if(off)window['ga-disable-${cfg.google.gaId}']=true;
+gtag('consent','default',{analytics_storage:v==='granted'&&!off?'granted':'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});})();
+gtag('js', new Date());</script><script async src="https://www.googletagmanager.com/gtm.js?id=${cfg.google.gtmId}"></script>`;
+};
+
 /** Configuração que o client.js lê (nada de sensível: são valores públicos do site). */
 export function clientConfig(c: Ctx) {
   const { cfg } = c;
@@ -81,7 +98,7 @@ export function clientConfig(c: Ctx) {
     path: '/' + c.page.paths[c.lang],
     analytics: cfg.analytics.siteId ? { siteId: cfg.analytics.siteId, endpoint: `${cfg.analytics.host}/api/send`, mode: cfg.analytics.consent } : null,
     ads: adsOn(cfg) ? { client: cfg.ads.client, slot: cfg.ads.slot } : null,
-    google: cfg.gtmId ? { id: cfg.gtmId } : null,
+    google: cfg.google ? { gaId: cfg.google.gaId } : null,
     labels: { on: PRIVACY_PAGE.stateOn[c.lang], off: PRIVACY_PAGE.stateOff[c.lang], ask: PRIVACY_PAGE.stateAsk[c.lang], gpc: PRIVACY_PAGE.stateGpc[c.lang] },
   };
 }
@@ -156,7 +173,7 @@ function Layout({ c, meta, children }: { c: Ctx; meta: Meta; children: ReactNode
           </div>
           <div className="wrap"><p className="small muted foot-legal">{h.L(UI.trademarks)}</p></div>
         </footer>
-        {cfg.gtmId && (
+        {cfg.google && (
           <section className="ga-ask" aria-labelledby="ga-ask-h" data-ga-ask hidden>
             <div className="wrap ga-row">
               <div>
@@ -507,7 +524,7 @@ export function PrivacyPage({ c }: { c: Ctx }) {
         <ul>{P.files.map((x, i) => <li key={i}>{md(x)}</li>)}</ul>
 
         <h2 id="stats">{h.L(P.statsH)}</h2>
-        {!stats ? !c.cfg.gtmId && <p>{h.L(P.statsOff)}</p> : (
+        {!stats ? !c.cfg.google && <p>{h.L(P.statsOff)}</p> : (
           <>
             <p>{md(P.statsIntro[mode])}</p>
             {P.statsOn.map((x, i) => <p key={i}>{md(x)}</p>)}
@@ -519,7 +536,7 @@ export function PrivacyPage({ c }: { c: Ctx }) {
           </>
         )}
 
-        {c.cfg.gtmId && (
+        {c.cfg.google && (
           <>
             <h3 id="google-analytics">{h.L(P.gaH)}</h3>
             {P.ga.map((x, i) => <p key={i}>{md(x)}</p>)}
@@ -549,7 +566,7 @@ export function PrivacyPage({ c }: { c: Ctx }) {
         )}
 
         <h2 id="cookies">{h.L(P.cookiesH)}</h2>
-        {(c.cfg.gtmId ? P.cookiesGa : P.cookiesP).map((x, i) => <p key={i}>{h.L(x)}</p>)}
+        {(c.cfg.google ? P.cookiesGa : P.cookiesP).map((x, i) => <p key={i}>{h.L(x)}</p>)}
 
         {c.cfg.supportUrl && <><h2>{h.L(P.supportH)}</h2><p>{h.L(P.supportP)}</p></>}
         <h2>{h.L(P.hostH)}</h2>
