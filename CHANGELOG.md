@@ -5,7 +5,7 @@ As versões seguem o rodapé do app (`APP_VERSION` em `src/core/destinations.ts`
 
 ## Site — 2026-12-29
 
-- Google Analytics nas páginas públicas, pelo contêiner `GTM-5FRFSSNG` (`VITE_GTM_ID`): só carrega depois de a
+- Google Analytics nas páginas públicas, pelo contêiner `GTM-5GNCB2SG` (`VITE_GTM_ID`): só carrega depois de a
   pessoa permitir, com os cookies de publicidade negados, e nunca na ferramenta. Dá para desligar na página de
   privacidade, que apaga os cookies. A política de privacidade descreve o que o Google recebe.
 
