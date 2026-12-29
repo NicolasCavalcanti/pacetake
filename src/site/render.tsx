@@ -81,6 +81,7 @@ export function clientConfig(c: Ctx) {
     path: '/' + c.page.paths[c.lang],
     analytics: cfg.analytics.siteId ? { siteId: cfg.analytics.siteId, endpoint: `${cfg.analytics.host}/api/send`, mode: cfg.analytics.consent } : null,
     ads: adsOn(cfg) ? { client: cfg.ads.client, slot: cfg.ads.slot } : null,
+    google: cfg.gtmId ? { id: cfg.gtmId } : null,
     labels: { on: PRIVACY_PAGE.stateOn[c.lang], off: PRIVACY_PAGE.stateOff[c.lang], ask: PRIVACY_PAGE.stateAsk[c.lang], gpc: PRIVACY_PAGE.stateGpc[c.lang] },
   };
 }
@@ -155,6 +156,17 @@ function Layout({ c, meta, children }: { c: Ctx; meta: Meta; children: ReactNode
           </div>
           <div className="wrap"><p className="small muted foot-legal">{h.L(UI.trademarks)}</p></div>
         </footer>
+        {cfg.gtmId && (
+          <section className="ga-ask" aria-labelledby="ga-ask-h" data-ga-ask hidden>
+            <div className="wrap ga-row">
+              <div>
+                <h2 id="ga-ask-h">{h.L(UI.gaAskH)}</h2>
+                <p className="small">{h.L(UI.gaAsk)} <a href={`${h.pageHref('privacy')}#google-analytics`}>{h.L(UI.gaMore)}</a></p>
+              </div>
+              <div className="row"><button type="button" className="btn small" data-ga="granted">{h.L(UI.gaAllow)}</button><button type="button" className="btn small" data-ga="denied">{h.L(UI.adDeny)}</button></div>
+            </div>
+          </section>
+        )}
       </body>
     </html>
   );
@@ -495,7 +507,7 @@ export function PrivacyPage({ c }: { c: Ctx }) {
         <ul>{P.files.map((x, i) => <li key={i}>{md(x)}</li>)}</ul>
 
         <h2 id="stats">{h.L(P.statsH)}</h2>
-        {!stats ? <p>{h.L(P.statsOff)}</p> : (
+        {!stats ? !c.cfg.gtmId && <p>{h.L(P.statsOff)}</p> : (
           <>
             <p>{md(P.statsIntro[mode])}</p>
             {P.statsOn.map((x, i) => <p key={i}>{md(x)}</p>)}
@@ -503,6 +515,17 @@ export function PrivacyPage({ c }: { c: Ctx }) {
             <div className="card soft consent-box" data-consent-box="analytics">
               <p>{h.L(P.statsState)} <strong data-consent-state>{mode === 'optout' ? h.L(P.stateOn) : h.L(P.stateAsk)}</strong></p>
               <div className="row"><button type="button" className="btn small" data-consent="granted">{h.L(P.allow)}</button><button type="button" className="btn small ghost" data-consent="denied">{h.L(P.revoke)}</button></div>
+            </div>
+          </>
+        )}
+
+        {c.cfg.gtmId && (
+          <>
+            <h3 id="google-analytics">{h.L(P.gaH)}</h3>
+            {P.ga.map((x, i) => <p key={i}>{md(x)}</p>)}
+            <div className="card soft consent-box" data-consent-box="google">
+              <p>{h.L(P.gaState)} <strong data-ga-state>{h.L(P.stateAsk)}</strong></p>
+              <div className="row"><button type="button" className="btn small" data-ga="granted">{h.L(P.allow)}</button><button type="button" className="btn small ghost" data-ga="denied">{h.L(P.revoke)}</button></div>
             </div>
           </>
         )}
@@ -526,7 +549,7 @@ export function PrivacyPage({ c }: { c: Ctx }) {
         )}
 
         <h2 id="cookies">{h.L(P.cookiesH)}</h2>
-        {P.cookiesP.map((x, i) => <p key={i}>{h.L(x)}</p>)}
+        {(c.cfg.gtmId ? P.cookiesGa : P.cookiesP).map((x, i) => <p key={i}>{h.L(x)}</p>)}
 
         {c.cfg.supportUrl && <><h2>{h.L(P.supportH)}</h2><p>{h.L(P.supportP)}</p></>}
         <h2>{h.L(P.hostH)}</h2>

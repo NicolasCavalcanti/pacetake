@@ -186,3 +186,11 @@ tbody tr:last-child > * { border-bottom: 0; }
 .byline a { color: var(--text-2); }
 .guide-group { margin-top: 32px; }
 .guide-group h2 { margin-bottom: 12px; }
+
+/* pedido de permissão do Google Analytics: faixa fixa embaixo, com o mesmo peso nos dois botões */
+.ga-ask { position: fixed; inset: auto 0 0; z-index: 20; background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -6px 24px rgb(0 0 0 / .14); padding: 14px 0; }
+.ga-ask[hidden] { display: none; }
+.ga-ask h2 { font-size: 17px; margin: 0 0 4px; }
+.ga-ask p { margin: 0; }
+.ga-row { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
+.ga-row > div:first-child { flex: 1 1 320px; min-width: 0; }

@@ -1,5 +1,5 @@
 // Script das páginas públicas (início, guias, compatibilidade, privacidade). O conteúdo não depende dele:
-// cuida só das estatísticas anônimas (RF-13) e dos anúncios opcionais nos guias (RF-16), ambos desligados
+// cuida só das estatísticas anônimas (RF-13), do Google Analytics e dos anúncios opcionais nos guias (RF-16), desligados
 // quando o site não tem as contas configuradas. Mesmas regras do app (src/analytics/index.ts).
 (function () {
   'use strict';
@@ -64,6 +64,62 @@
       showStats();
     });
     showStats();
+  }
+
+  // --- Google Analytics (contêiner GTM), só depois de a pessoa permitir; nunca na ferramenta -----------------
+  var G = cfg.google;
+  var G_KEY = 'pacetake.google';
+  var gLoaded = false;
+  function loadGoogle() {
+    if (gLoaded || !official || gpc) return;
+    gLoaded = true;
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function () { window.dataLayer.push(arguments); };
+    // a permissão vale só para as estatísticas: os cookies de publicidade continuam negados
+    window.gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+    window.gtag('js', new Date());
+    var s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://www.googletagmanager.com/gtm.js?id=' + encodeURIComponent(G.id);
+    document.head.appendChild(s);
+  }
+  function clearGoogleCookies() {
+    var parts = location.hostname.split('.');
+    document.cookie.split(';').forEach(function (c) {
+      var name = c.split('=')[0].trim();
+      if (!/^_ga(_|$)/.test(name)) return;
+      var end = '=; Max-Age=0; path=/';
+      document.cookie = name + end;
+      for (var i = 0; i < parts.length - 1; i++) document.cookie = name + end + '; domain=.' + parts.slice(i).join('.');
+    });
+  }
+  function showGoogle() {
+    var v = store.get(G_KEY);
+    var ask = document.querySelector('[data-ga-ask]');
+    if (ask) ask.hidden = !official || gpc || v === 'granted' || v === 'denied';
+    var el = document.querySelector('[data-ga-state]');
+    if (el) el.textContent = gpc ? cfg.labels.gpc : v === 'granted' ? cfg.labels.on : v === 'denied' ? cfg.labels.off : cfg.labels.ask;
+    if (v === 'granted') loadGoogle();
+  }
+  if (G) {
+    document.addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-ga]');
+      if (!b) return;
+      var v = b.getAttribute('data-ga');
+      store.set(G_KEY, v);
+      showGoogle();
+      // sem armazenamento, a resposta vale só nesta página
+      var ask = document.querySelector('[data-ga-ask]');
+      if (ask) ask.hidden = true;
+      if (v === 'granted') loadGoogle();
+      if (v === 'denied') {
+        if (gLoaded) window.gtag('consent', 'update', { analytics_storage: 'denied' });
+        clearGoogleCookies();
+        // recarrega para tirar da página o script que já estava rodando
+        if (gLoaded) location.reload();
+      }
+    });
+    showGoogle();
   }
 
   // --- Anúncios nos guias (AdSense), só depois de a pessoa permitir ------------------------------------

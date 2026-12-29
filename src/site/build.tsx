@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ADS, ANALYTICS, APP_PATH, CONTACT, OWNER_NAME, REPO_URL, SITE_URL, SUPPORT_URL, analyticsConfigured, isAdsClient, isAdsConfig, sitePath, type SitePageId } from '../config';
+import { ADS, ANALYTICS, APP_PATH, CONTACT, GTM_ID, OWNER_NAME, REPO_URL, SITE_URL, SUPPORT_URL, analyticsConfigured, isAdsClient, isAdsConfig, isGtmId, sitePath, type SitePageId } from '../config';
 import { APP_VERSION } from '../core/destinations';
 import { getLang, setLang } from '../i18n';
 import { GUIDES } from './guides';
@@ -13,7 +13,7 @@ import { AboutPage, CompatPage, ContactPage, GuidePage, GuidesIndexPage, HomePag
 import { HTML_LANG, SITE_LANGS, type PageDef, type PageKind, type SiteConfig } from './types';
 
 /** Data de revisão do conteúdo do site. Atualize ao mudar textos, guias ou a matriz. */
-export const SITE_UPDATED = '2026-12-09';
+export const SITE_UPDATED = '2026-12-29';
 
 /** Configuração a partir das variáveis do build (src/config.ts). */
 export function siteConfigFromEnv(): SiteConfig {
@@ -26,6 +26,7 @@ export function siteConfigFromEnv(): SiteConfig {
     analytics: analyticsConfigured()
       ? { siteId: ANALYTICS.siteId, host: ANALYTICS.host, retentionMonths: ANALYTICS.retentionMonths, consent: ANALYTICS.consent }
       : { siteId: '', host: ANALYTICS.host, retentionMonths: ANALYTICS.retentionMonths, consent: ANALYTICS.consent },
+    gtmId: isGtmId(GTM_ID) ? GTM_ID : '',
     ads: { client: isAdsClient(ADS.client) ? ADS.client : '', slot: isAdsConfig(ADS) ? ADS.slot : '' },
     version: APP_VERSION,
     updated: SITE_UPDATED,

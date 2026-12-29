@@ -36,6 +36,14 @@ export const UI = {
   adDeny: { pt: 'Não, obrigado', en: 'No, thanks', es: 'No, gracias' },
   adOff: { pt: 'Anúncios desativados.', en: 'Ads turned off.', es: 'Anuncios desactivados.' },
   adChange: { pt: 'Mudar', en: 'Change', es: 'Cambiar' },
+  gaAskH: { pt: 'Podemos contar a sua visita?', en: 'Can we count your visit?', es: '¿Podemos contar tu visita?' },
+  gaAsk: {
+    pt: 'Com a sua permissão, o site usa o Google Analytics, com cookies, para saber quais páginas ajudam mais. Seus arquivos nunca são enviados.',
+    en: 'With your permission, the site uses Google Analytics, with cookies, to learn which pages help most. Your files are never sent.',
+    es: 'Con tu permiso, el sitio usa Google Analytics, con cookies, para saber qué páginas ayudan más. Tus archivos nunca se envían.',
+  },
+  gaMore: { pt: 'Saiba mais', en: 'Learn more', es: 'Más información' },
+  gaAllow: { pt: 'Permitir', en: 'Allow', es: 'Permitir' },
   crumbs: { pt: 'Você está em', en: 'Breadcrumb', es: 'Estás en' },
   about: { pt: 'Sobre', en: 'About', es: 'Acerca de' },
   contact: { pt: 'Contato', en: 'Contact', es: 'Contacto' },
@@ -381,6 +389,30 @@ export const PRIVACY_PAGE = {
       es: 'Si tu navegador envía la señal Global Privacy Control, PaceTake no pregunta ni envía estadísticas.',
     },
   ],
+  gaH: { pt: 'Google Analytics nas páginas do site', en: 'Google Analytics on the site pages', es: 'Google Analytics en las páginas del sitio' },
+  ga: [
+    {
+      pt: 'Se você permitir, as páginas públicas (início, guias e as demais páginas de texto) usam o **Google Analytics**, carregado pelo Gerenciador de Tags do Google. Sem permissão, nada do Google Analytics é carregado. Ele nunca é usado na ferramenta, onde ficam os seus arquivos.',
+      en: 'If you allow it, the public pages (home, guides and the other text pages) use **Google Analytics**, loaded through Google Tag Manager. Without permission, nothing from Google Analytics is loaded. It is never used in the tool, where your files are.',
+      es: 'Si lo permites, las páginas públicas (inicio, guías y las demás páginas de texto) usan **Google Analytics**, cargado con Google Tag Manager. Sin permiso, no se carga nada de Google Analytics. Nunca se usa en la herramienta, donde están tus archivos.',
+    },
+    {
+      pt: '**O que o Google recebe:** as páginas visitadas e as interações com elas (como rolagem e cliques em links), o site de origem, a localização aproximada, o navegador, o aparelho, o endereço IP da conexão e um identificador aleatório guardado em cookies (`_ga`), que duram até 2 anos. Os cookies de publicidade ficam negados.',
+      en: '**What Google receives:** the pages visited and interactions with them (such as scrolling and link clicks), the referring site, the approximate location, the browser, the device, the connection IP address and a random identifier kept in cookies (`_ga`), which last up to 2 years. Advertising cookies stay denied.',
+      es: '**Qué recibe Google:** las páginas visitadas y las interacciones con ellas (como el desplazamiento y los clics en enlaces), el sitio de origen, la ubicación aproximada, el navegador, el dispositivo, la dirección IP de la conexión y un identificador aleatorio guardado en cookies (`_ga`), que duran hasta 2 años. Las cookies de publicidad quedan denegadas.',
+    },
+    {
+      pt: '**Base legal e retenção:** o seu consentimento, que você pode retirar abaixo a qualquer momento; os cookies do Google Analytics são apagados na hora. O Google guarda os dados de visita por até 14 meses e pode processá-los fora do seu país. Veja [como o Google usa as informações de sites que usam os serviços dele](https://policies.google.com/technologies/partner-sites).',
+      en: '**Legal basis and retention:** your consent, which you can withdraw below at any time; the Google Analytics cookies are deleted right away. Google keeps visit data for up to 14 months and may process it outside your country. See [how Google uses information from sites that use its services](https://policies.google.com/technologies/partner-sites).',
+      es: '**Base legal y conservación:** tu consentimiento, que puedes retirar abajo en cualquier momento; las cookies de Google Analytics se borran al instante. Google guarda los datos de visita hasta 14 meses y puede procesarlos fuera de tu país. Mira [cómo usa Google la información de los sitios que usan sus servicios](https://policies.google.com/technologies/partner-sites).',
+    },
+    {
+      pt: 'Se o navegador enviar o sinal Global Privacy Control, o PaceTake não pergunta e não carrega o Google Analytics.',
+      en: 'If your browser sends the Global Privacy Control signal, PaceTake does not ask and does not load Google Analytics.',
+      es: 'Si tu navegador envía la señal Global Privacy Control, PaceTake no pregunta ni carga Google Analytics.',
+    },
+  ],
+  gaState: { pt: 'Google Analytics neste navegador:', en: 'Google Analytics in this browser:', es: 'Google Analytics en este navegador:' },
   statsState: { pt: 'Sua escolha neste navegador:', en: 'Your choice in this browser:', es: 'Tu elección en este navegador:' },
   stateOn: { pt: 'ligadas', en: 'on', es: 'activadas' },
   stateOff: { pt: 'desligadas', en: 'off', es: 'desactivadas' },
@@ -460,6 +492,19 @@ export const PRIVACY_PAGE = {
       pt: 'Cookies de terceiros só aparecem se você permitir os anúncios nos guias (veja Anúncios). Você pode apagar tudo nas configurações do navegador, em "dados de sites".',
       en: 'Third-party cookies only appear if you allow ads in the guides (see Ads). You can delete everything in your browser settings, under "site data".',
       es: 'Las cookies de terceros solo aparecen si permites los anuncios en las guías (mira Anuncios). Puedes borrarlo todo en la configuración del navegador, en "datos de sitios".',
+    },
+  ],
+  /** no lugar de cookiesP quando o Google Analytics está configurado */
+  cookiesGa: [
+    {
+      pt: 'Sem a sua permissão, o PaceTake não cria cookies. Ele guarda no armazenamento local do navegador só as preferências citadas acima (idioma, tema, estatísticas e anúncios), que nunca saem do seu aparelho.',
+      en: 'Without your permission, PaceTake does not set cookies. It keeps in the browser local storage only the preferences listed above (language, theme, statistics and ads), which never leave your device.',
+      es: 'Sin tu permiso, PaceTake no crea cookies. Guarda en el almacenamiento local del navegador solo las preferencias citadas arriba (idioma, tema, estadísticas y anuncios), que nunca salen de tu dispositivo.',
+    },
+    {
+      pt: 'Os cookies do Google Analytics só aparecem se você permitir as estatísticas, e os de publicidade, só se você permitir os anúncios nos guias. Você pode apagar tudo nas configurações do navegador, em "dados de sites".',
+      en: 'Google Analytics cookies only appear if you allow statistics, and advertising cookies only if you allow ads in the guides. You can delete everything in your browser settings, under "site data".',
+      es: 'Las cookies de Google Analytics solo aparecen si permites las estadísticas, y las de publicidad, solo si permites los anuncios en las guías. Puedes borrarlo todo en la configuración del navegador, en "datos de sitios".',
     },
   ],
   linksH: { pt: 'Links para outros sites', en: 'Links to other sites', es: 'Enlaces a otros sitios' },

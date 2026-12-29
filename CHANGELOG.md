@@ -3,6 +3,12 @@
 As versões seguem o rodapé do app (`APP_VERSION` em `src/core/destinations.ts`). O perfil de saída
 (`PROFILE_VERSION`) muda quando o conteúdo do FIT gerado muda.
 
+## Site — 2026-12-29
+
+- Google Analytics nas páginas públicas, pelo contêiner `GTM-5FRFSSNG` (`VITE_GTM_ID`): só carrega depois de a
+  pessoa permitir, com os cookies de publicidade negados, e nunca na ferramenta. Dá para desligar na página de
+  privacidade, que apaga os cookies. A política de privacidade descreve o que o Google recebe.
+
 ## Site — 2026-12-09
 
 Preparação do site para a revisão do Google AdSense. A ferramenta (`/app/`) e o FIT gerado não mudaram.
