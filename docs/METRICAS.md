@@ -20,6 +20,9 @@ de sucesso. A configuração (ID do Umami, retenção, modo) está em [CONFIGURA
 - **Os números são um piso**: quem desligou as estatísticas, usa GPC ou tem um bloqueador que barra o Umami não
   aparece. Compare períodos e proporções, não totais absolutos.
 
+O site também pode usar o **Google Analytics**, só nas páginas públicas e só com permissão; veja
+[CONFIGURACAO.md](CONFIGURACAO.md). Esta página trata do Umami.
+
 ## Visitas
 
 Cada página do site conta uma visualização com o próprio caminho (por exemplo `/en/guides/dji-mimo-watch-data/`),

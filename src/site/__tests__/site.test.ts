@@ -16,7 +16,7 @@ const ROOT = resolve(__dirname, '../../..');
 const SITE = 'https://getpacetake.com';
 const config = (over: Partial<SiteConfig> = {}): SiteConfig => ({
   ...siteConfigFromEnv(), siteUrl: SITE, supportUrl: '', contact: '',
-  analytics: { siteId: '', host: 'https://cloud.umami.is', retentionMonths: 6, consent: 'optout' }, ads: { client: '', slot: '' }, ...over,
+  analytics: { siteId: '', host: 'https://cloud.umami.is', retentionMonths: 6, consent: 'optout' }, gtmId: '', ads: { client: '', slot: '' }, ...over,
 });
 const FULL = config({
   supportUrl: 'https://buymeacoffee.com/pacetake', contact: 'privacidade@example.com',
@@ -146,7 +146,7 @@ describe('site público', () => {
       expect(html).not.toContain('umami');
       expect(html).not.toContain('support/');
       expect(html).not.toContain('google-adsense-account');
-      if (html.includes('id="pt-config"')) expect(html).toContain('"analytics":null,"ads":null');
+      if (html.includes('id="pt-config"')) expect(html).toContain('"analytics":null,"ads":null,"google":null');
     }
     expect(existsSync(join(plain.dir, 'ads.txt'))).toBe(false);
     expect(visibleText(plain.read('privacy/index.html'))).toContain(PRIVACY_PAGE.statsOff.pt);
@@ -177,6 +177,29 @@ describe('site público', () => {
     const guide = full.read('guias/dji-mimo-dados-do-relogio/index.html');
     expect(guide.indexOf('class="ad-slot"')).toBeGreaterThan(guide.lastIndexOf('cta-block'));
     expect(visibleText(full.read('privacy/index.html'))).toContain('privacidade@example.com');
+  });
+
+  it('Google Analytics: pede permissão em toda página, sem script do Google no HTML, e a política descreve', () => {
+    const ga = build(config({ gtmId: 'GTM-TEST123' }));
+    for (const page of ga.res.pages) {
+      for (const l of SITE_LANGS) {
+        const html = ga.read(`${page.paths[l]}index.html`);
+        expect(html).toContain('"google":{"id":"GTM-TEST123"}');
+        expect(html).toContain('data-ga-ask="true" hidden=""');
+        expect(html).not.toContain('googletagmanager.com');
+      }
+    }
+    for (const l of SITE_LANGS) {
+      const dir = l === 'pt' ? '' : l + '/';
+      const text = visibleText(ga.read(`${dir}privacy/index.html`));
+      expect(text).toContain(PRIVACY_PAGE.gaH[l]);
+      expect(text).toContain(PRIVACY_PAGE.cookiesGa[0][l]);
+      expect(text).not.toContain(PRIVACY_PAGE.statsOff[l]);
+      expect(text).not.toContain(PRIVACY_PAGE.cookiesP[0][l]);
+      const off = plain.read(`${dir}privacy/index.html`);
+      expect(off).not.toContain('Google Analytics');
+      expect(off).not.toContain('data-ga');
+    }
   });
 
   it('só o ID do editor do AdSense: verificação do site (meta tag e ads.txt), sem nenhum anúncio', () => {

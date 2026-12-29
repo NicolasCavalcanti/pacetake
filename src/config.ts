@@ -60,6 +60,13 @@ export const isSiteId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 export const analyticsConfigured = () => isSiteId(ANALYTICS.siteId);
 
 /**
+ * Google Analytics, pelo contêiner do Gerenciador de Tags (GTM-…): só nas páginas públicas e só depois de a pessoa
+ * permitir, porque usa cookies. Nunca na ferramenta (/app/). Vazio: nada.
+ */
+export const GTM_ID = clean(env.VITE_GTM_ID);
+export const isGtmId = (v: string) => /^GTM-[A-Z0-9]{4,12}$/.test(v);
+
+/**
  * Anúncios (Google AdSense), só nos guias e só depois do consentimento (RF-16). Só o ID do editor (ca-pub-…):
  * verificação do site no AdSense (meta tag e ads.txt), sem nenhum anúncio. Com o ID do bloco também: o espaço
  * de anúncio aparece nos guias. Vazio: nada.

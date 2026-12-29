@@ -172,7 +172,7 @@ const SITE_ID = '6f1c0f7e-1b2a-4c3d-9e8f-0a1b2c3d4e5f';
 const TMP = mkdtempSync(join(tmpdir(), 'pacetake-contas-'));
 const env = {
   ...process.env, VITE_SITE_URL: 'https://getpacetake.com', VITE_ANALYTICS_SITE_ID: SITE_ID, VITE_SUPPORT_URL: 'https://buymeacoffee.com/pacetake',
-  VITE_ADSENSE_CLIENT: 'ca-pub-1234567890123456', VITE_ADSENSE_SLOT: '1234567890', SITE_OUT: TMP,
+  VITE_ADSENSE_CLIENT: 'ca-pub-1234567890123456', VITE_ADSENSE_SLOT: '1234567890', VITE_GTM_ID: 'GTM-TEST123', SITE_OUT: TMP,
 };
 execFileSync('npx', ['vite', 'build', '--outDir', join(TMP, 'app'), '--emptyOutDir', '--logLevel', 'error'], { env, stdio: 'inherit' });
 execFileSync('node', ['scripts/build-site.mjs'], { env, stdio: 'inherit' });
@@ -180,6 +180,7 @@ execFileSync('node', ['scripts/build-site.mjs'], { env, stdio: 'inherit' });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', acceptDownloads: true });
 const sends = [];
 const adsRequests = [];
+const gtmRequests = [];
 const unexpected = [];
 await ctx.route('**/*', async (route) => {
   const u = new URL(route.request().url());
@@ -195,6 +196,11 @@ await ctx.route('**/*', async (route) => {
     return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{}' });
   }
   if (u.hostname === 'pagead2.googlesyndication.com') { adsRequests.push(u.toString()); return route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }); }
+  if (u.hostname === 'www.googletagmanager.com') {
+    gtmRequests.push(u.toString());
+    // imita o Google Analytics: cria os cookies no domínio
+    return route.fulfill({ status: 200, contentType: 'text/javascript', body: "document.cookie='_ga=GA1.1.1.1; path=/; domain=.getpacetake.com';document.cookie='_ga_TEST=GS1; path=/; domain=.getpacetake.com';" });
+  }
   unexpected.push(u.toString());
   return route.abort();
 });
@@ -298,6 +304,39 @@ await page.goto('https://getpacetake.com/app/?lang=pt');
 must(await page.locator('.ad-slot, ins.adsbygoogle').count() === 0, 'nunca anúncio na ferramenta');
 await page.goto('https://getpacetake.com/');
 must(await page.locator('.ad-slot').count() === 0, 'sem anúncio no início');
+
+// Google Analytics: só nas páginas do site, só depois de permitir; desligar apaga os cookies
+must(gtmRequests.length === 0, 'Google Analytics não carrega sem permissão');
+const ask = page.locator('[data-ga-ask]');
+must(await ask.isVisible(), 'pedido de permissão do Google Analytics');
+for (const [path, width] of [['', 320], ['en/', 320], ['es/', 320], ['', 1280]]) {
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto(`https://getpacetake.com/${path}`);
+  await layout(page, `pedido do Google Analytics em /${path} a ${width} px`);
+  await page.screenshot({ path: `${OUT}/site-google-analytics-${path.replace('/', '') || 'pt'}-${width}.png` });
+}
+await ask.getByRole('button', { name: 'Permitir' }).click();
+await page.waitForFunction(() => document.cookie.includes('_ga='));
+must(gtmRequests.join() === 'https://www.googletagmanager.com/gtm.js?id=GTM-TEST123' && !(await ask.isVisible()), `carrega depois de permitir: ${gtmRequests}`);
+const layer = await page.evaluate(() => window.dataLayer.map((a) => [...a]));
+must(layer[0].join().startsWith('consent,default') && layer[0][2].analytics_storage === 'granted' && layer[0][2].ad_storage === 'denied' && layer[1][0] === 'js', `ordem do dataLayer: ${JSON.stringify(layer)}`);
+await page.goto('https://getpacetake.com/app/?lang=pt');
+await page.waitForTimeout(300);
+must(gtmRequests.length === 1, 'Google Analytics nunca na ferramenta');
+await page.goto('https://getpacetake.com/privacy/');
+await page.waitForTimeout(300);
+must(gtmRequests.length === 2 && (await page.locator('[data-ga-state]').innerText()) === 'ligadas', 'a permissão vale nas outras páginas');
+await Promise.all([page.waitForEvent('load'), page.locator('[data-consent-box="google"]').getByRole('button', { name: 'Desligar' }).click()]);
+await page.waitForTimeout(300);
+must(gtmRequests.length === 2 && !(await page.evaluate(() => document.cookie)).includes('_ga'), 'desligar apaga os cookies e não carrega de novo');
+must((await page.locator('[data-ga-state]').innerText()) === 'desligadas' && !(await ask.isVisible()), 'estado desligado, sem perguntar de novo');
+// Global Privacy Control: nem pergunta nem carrega, mesmo com permissão guardada
+const pg = await ctx.newPage();
+await pg.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true }); localStorage.setItem('pacetake.google', 'granted'); });
+await pg.goto('https://getpacetake.com/');
+await pg.waitForTimeout(300);
+must(gtmRequests.length === 2 && !(await pg.locator('[data-ga-ask]').isVisible()), 'GPC respeitado');
+await pg.close();
 
 must(unexpected.length === 0, `requisições externas inesperadas: ${unexpected.join(', ')}`);
 must(errs.length === 0, `erros: ${errs.join(' | ')}`);
