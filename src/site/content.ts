@@ -37,6 +37,17 @@ export const UI = {
   adOff: { pt: 'Anúncios desativados.', en: 'Ads turned off.', es: 'Anuncios desactivados.' },
   adChange: { pt: 'Mudar', en: 'Change', es: 'Cambiar' },
   crumbs: { pt: 'Você está em', en: 'Breadcrumb', es: 'Estás en' },
+  about: { pt: 'Sobre', en: 'About', es: 'Acerca de' },
+  contact: { pt: 'Contato', en: 'Contact', es: 'Contacto' },
+  terms: { pt: 'Termos de uso', en: 'Terms of use', es: 'Términos de uso' },
+  seeAllGuides: { pt: 'Ver todos os guias', en: 'See all guides', es: 'Ver todas las guías' },
+  trademarks: {
+    pt: 'DJI, DJI Mimo, Insta360, Garmin, Strava, COROS, Polar, Suunto e Apple Watch são marcas dos seus respectivos donos. O PaceTake é um projeto independente, sem vínculo com essas empresas.',
+    en: 'DJI, DJI Mimo, Insta360, Garmin, Strava, COROS, Polar, Suunto and Apple Watch are trademarks of their respective owners. PaceTake is an independent project with no affiliation to these companies.',
+    es: 'DJI, DJI Mimo, Insta360, Garmin, Strava, COROS, Polar, Suunto y Apple Watch son marcas de sus respectivos dueños. PaceTake es un proyecto independiente, sin vínculo con estas empresas.',
+  },
+  byline: { pt: 'Por {owner}', en: 'By {owner}', es: 'Por {owner}' },
+  ownerFallback: { pt: 'equipe PaceTake', en: 'the PaceTake team', es: 'el equipo de PaceTake' },
   shotCaption: {
     pt: 'Captura de tela do app Insta360 no Android, recortada e com marcações. Os nomes e a posição dos botões podem mudar conforme a versão do app.',
     en: 'Screenshot of the Insta360 app on Android, cropped and annotated. Button names and positions may change with the app version.',
@@ -394,10 +405,42 @@ export const PRIVACY_PAGE = {
     en: 'This site does not show ads.',
     es: 'Este sitio no muestra anuncios.',
   },
-  adsOn: {
-    pt: 'Os guias podem ter um espaço de anúncio do Google AdSense, sempre identificado e nunca dentro do app. Os anúncios só carregam depois que você permite no próprio espaço; o Google usa cookies para exibi-los. Você pode mudar de ideia abaixo.',
-    en: 'Guides may have a Google AdSense ad space, always labelled and never inside the app. Ads only load after you allow them in that space; Google uses cookies to show them. You can change your mind below.',
-    es: 'Las guías pueden tener un espacio de anuncios de Google AdSense, siempre identificado y nunca dentro de la app. Los anuncios solo se cargan después de que lo permitas en ese espacio; Google usa cookies para mostrarlos. Puedes cambiar de opinión abajo.',
+  adsIntro: {
+    pt: 'O PaceTake participa do programa **Google AdSense**, que ajuda a manter o site gratuito. Os anúncios aparecem só nos guias, sempre identificados como publicidade, nunca dentro da ferramenta, e só carregam depois que você permite no próprio espaço do anúncio.',
+    en: 'PaceTake takes part in the **Google AdSense** program, which helps keep the site free. Ads only appear in the guides, always labelled as advertising, never inside the tool, and they only load after you allow them in the ad space itself.',
+    es: 'PaceTake participa en el programa **Google AdSense**, que ayuda a mantener el sitio gratuito. Los anuncios aparecen solo en las guías, siempre identificados como publicidad, nunca dentro de la herramienta, y solo se cargan después de que lo permitas en el propio espacio del anuncio.',
+  },
+  adsGoogle: [
+    {
+      pt: 'Fornecedores terceiros, incluindo o Google, usam cookies para veicular anúncios com base em visitas anteriores do usuário a este e a outros sites.',
+      en: 'Third-party vendors, including Google, use cookies to serve ads based on a user\'s prior visits to this website or other websites.',
+      es: 'Proveedores externos, incluido Google, usan cookies para mostrar anuncios basados en las visitas anteriores del usuario a este y a otros sitios web.',
+    },
+    {
+      pt: 'Com os cookies de publicidade, o Google e os parceiros dele podem veicular anúncios com base nas suas visitas a este e a outros sites na Internet.',
+      en: 'Google\'s use of advertising cookies enables it and its partners to serve ads based on your visits to this and other sites on the Internet.',
+      es: 'Las cookies de publicidad permiten a Google y a sus socios mostrar anuncios basados en tus visitas a este y a otros sitios de Internet.',
+    },
+    {
+      pt: 'Você pode desativar a publicidade personalizada nas [Configurações de anúncios do Google](https://adssettings.google.com). Para outros fornecedores, use [www.aboutads.info/choices](https://www.aboutads.info/choices) ou, na Europa, [www.youronlinechoices.eu](https://www.youronlinechoices.eu).',
+      en: 'You can opt out of personalized advertising in [Google Ads Settings](https://adssettings.google.com). For other vendors, use [www.aboutads.info/choices](https://www.aboutads.info/choices) or, in Europe, [www.youronlinechoices.eu](https://www.youronlinechoices.eu).',
+      es: 'Puedes desactivar la publicidad personalizada en la [Configuración de anuncios de Google](https://adssettings.google.com). Para otros proveedores, usa [www.aboutads.info/choices](https://www.aboutads.info/choices) o, en Europa, [www.youronlinechoices.eu](https://www.youronlinechoices.eu).',
+    },
+    {
+      pt: 'Fornecedor e rede de anúncios neste site: **Google AdSense**, do Google ([política de privacidade do Google](https://policies.google.com/privacy)). Veja também [como o Google usa as informações de sites que usam os serviços dele](https://policies.google.com/technologies/partner-sites).',
+      en: 'Ad vendor and network on this site: **Google AdSense**, by Google ([Google privacy policy](https://policies.google.com/privacy)). See also [how Google uses information from sites that use its services](https://policies.google.com/technologies/partner-sites).',
+      es: 'Proveedor y red de anuncios en este sitio: **Google AdSense**, de Google ([política de privacidad de Google](https://policies.google.com/privacy)). Mira también [cómo usa Google la información de los sitios que usan sus servicios](https://policies.google.com/technologies/partner-sites).',
+    },
+    {
+      pt: 'Nada do que você coloca na ferramenta (arquivos, horários, rotas) é compartilhado com o Google ou com anunciantes.',
+      en: 'Nothing you put into the tool (files, times, routes) is shared with Google or advertisers.',
+      es: 'Nada de lo que pones en la herramienta (archivos, horas, rutas) se comparte con Google ni con anunciantes.',
+    },
+  ],
+  adsChoice: {
+    pt: 'A sua escolha fica salva neste navegador e pode ser mudada aqui a qualquer momento.',
+    en: 'Your choice is saved in this browser and can be changed here at any time.',
+    es: 'Tu elección se guarda en este navegador y puedes cambiarla aquí en cualquier momento.',
   },
   adsState: { pt: 'Anúncios neste navegador:', en: 'Ads in this browser:', es: 'Anuncios en este navegador:' },
   supportH: { pt: 'Apoio', en: 'Support', es: 'Apoyo' },
@@ -406,8 +449,44 @@ export const PRIVACY_PAGE = {
     en: 'Support happens on an external platform, under its own privacy policy. PaceTake does not receive payment details.',
     es: 'El apoyo se hace en una plataforma externa, con su propia política de privacidad. PaceTake no recibe datos de pago.',
   },
+  cookiesH: { pt: 'Cookies e armazenamento no navegador', en: 'Cookies and browser storage', es: 'Cookies y almacenamiento en el navegador' },
+  cookiesP: [
+    {
+      pt: 'O PaceTake não cria cookies próprios. Ele guarda no armazenamento local do navegador só as preferências citadas acima (idioma, tema, estatísticas e anúncios), que nunca saem do seu aparelho.',
+      en: 'PaceTake does not set cookies of its own. It keeps in the browser local storage only the preferences listed above (language, theme, statistics and ads), which never leave your device.',
+      es: 'PaceTake no crea cookies propias. Guarda en el almacenamiento local del navegador solo las preferencias citadas arriba (idioma, tema, estadísticas y anuncios), que nunca salen de tu dispositivo.',
+    },
+    {
+      pt: 'Cookies de terceiros só aparecem se você permitir os anúncios nos guias (veja Anúncios). Você pode apagar tudo nas configurações do navegador, em "dados de sites".',
+      en: 'Third-party cookies only appear if you allow ads in the guides (see Ads). You can delete everything in your browser settings, under "site data".',
+      es: 'Las cookies de terceros solo aparecen si permites los anuncios en las guías (mira Anuncios). Puedes borrarlo todo en la configuración del navegador, en "datos de sitios".',
+    },
+  ],
+  linksH: { pt: 'Links para outros sites', en: 'Links to other sites', es: 'Enlaces a otros sitios' },
+  linksP: {
+    pt: 'Os guias têm links para sites de terceiros, como a ajuda da DJI, da Insta360 e das marcas de relógio. Esses sites têm as próprias políticas de privacidade, que valem quando você os visita.',
+    en: 'The guides link to third-party sites, such as DJI, Insta360 and watch brand help pages. Those sites have their own privacy policies, which apply when you visit them.',
+    es: 'Las guías tienen enlaces a sitios de terceros, como la ayuda de DJI, de Insta360 y de las marcas de relojes. Esos sitios tienen sus propias políticas de privacidad, que se aplican cuando los visitas.',
+  },
+  rightsH: { pt: 'Seus direitos', en: 'Your rights', es: 'Tus derechos' },
+  rightsP: {
+    pt: 'Como o PaceTake não tem cadastro e não recebe seus arquivos, não guarda dados que identifiquem você. Pela LGPD (Brasil) e pelo GDPR (Europa), você pode pedir informações, correção ou exclusão de dados pessoais: escreva pelo canal da [página de contato](page:contact). Pedidos sobre dados de anúncios do Google são atendidos pelo próprio Google, nos links acima.',
+    en: 'Since PaceTake has no sign-up and does not receive your files, it keeps no data that identifies you. Under the LGPD (Brazil) and the GDPR (Europe), you can ask for information, correction or deletion of personal data: write through the [contact page](page:contact). Requests about Google ads data are handled by Google itself, through the links above.',
+    es: 'Como PaceTake no tiene registro y no recibe tus archivos, no guarda datos que te identifiquen. Según la LGPD (Brasil) y el RGPD (Europa), puedes pedir información, corrección o eliminación de datos personales: escribe por el canal de la [página de contacto](page:contact). Las solicitudes sobre datos de anuncios de Google las atiende Google, en los enlaces de arriba.',
+  },
+  changesH: { pt: 'Mudanças nesta política', en: 'Changes to this policy', es: 'Cambios en esta política' },
+  changesP: {
+    pt: 'Quando o site mudar o que coleta ou exibe, esta página é atualizada antes, com a data de revisão no fim.',
+    en: 'When the site changes what it collects or shows, this page is updated first, with the revision date at the bottom.',
+    es: 'Cuando el sitio cambie lo que recopila o muestra, esta página se actualiza antes, con la fecha de revisión al final.',
+  },
   contactH: { pt: 'Contato', en: 'Contact', es: 'Contacto' },
   contactP: { pt: 'Dúvidas ou pedidos sobre privacidade: {contact}', en: 'Privacy questions or requests: {contact}', es: 'Dudas o solicitudes sobre privacidad: {contact}' },
+  contactPage: {
+    pt: 'Dúvidas ou pedidos sobre privacidade: veja a [página de contato](page:contact).',
+    en: 'Privacy questions or requests: see the [contact page](page:contact).',
+    es: 'Dudas o solicitudes sobre privacidad: mira la [página de contacto](page:contact).',
+  },
   hostH: { pt: 'Hospedagem', en: 'Hosting', es: 'Alojamiento' },
   hostP: {
     pt: 'As páginas são servidas pelo GitHub Pages, que, como todo servidor web, recebe o endereço IP de quem acessa para entregar as páginas.',

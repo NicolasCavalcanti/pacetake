@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { COMPAT, COMPAT_LABEL } from '../../core/compat';
 import { buildSite, siteConfigFromEnv, sitePages } from '../build';
 import { COMPAT_PAGE, HOME, NOT_FOUND, PRIVACY_PAGE, SUPPORT_PAGE, UI, platformName } from '../content';
+import { ABOUT_PAGE, CONTACT_PAGE, GUIDES_PAGE, TERMS_PAGE } from '../content-pages';
 import { GUIDES } from '../guides';
 import { relPath } from '../render';
 import { siteBase, sitePageUrl } from '../../config';
@@ -44,9 +45,11 @@ const plain = build(config());
 const full = build(FULL);
 
 describe('site público', () => {
-  it('gera início, guias, compatibilidade e privacidade nos três idiomas', () => {
+  it('gera início, índice e guias, compatibilidade, sobre, contato, privacidade e termos nos três idiomas', () => {
     const pages = sitePages(config());
-    expect(pages.map((p) => p.kind)).toEqual(['home', 'guide', 'guide', 'guide', 'guide', 'guide', 'compatibility', 'privacy']);
+    expect(pages.map((p) => p.kind)).toEqual(['home', 'guides', ...GUIDES.map(() => 'guide'), 'compatibility', 'about', 'contact', 'privacy', 'terms']);
+    expect(GUIDES.length).toBeGreaterThanOrEqual(11);
+    expect(pages.find((p) => p.kind === 'guides')!.paths).toEqual({ pt: 'guias/', en: 'en/guides/', es: 'es/guias/' });
     for (const page of pages) for (const l of SITE_LANGS) expect(existsSync(join(plain.dir, page.paths[l], 'index.html')), page.paths[l]).toBe(true);
     expect(existsSync(join(plain.dir, '404.html'))).toBe(true);
     // português na raiz, inglês e espanhol em pastas próprias, ferramenta em /app/
@@ -187,8 +190,46 @@ describe('site público', () => {
         expect(html).toContain('"ads":null');
       }
     }
-    expect(visibleText(verify.read('privacy/index.html'))).toContain(PRIVACY_PAGE.adsOff.pt);
+    // com o ID do editor, a política já traz o que o AdSense exige, mesmo antes de ligar o bloco de anúncio
+    const privacy = verify.read('privacy/index.html');
+    expect(visibleText(privacy)).not.toContain(PRIVACY_PAGE.adsOff.pt);
+    expect(visibleText(privacy)).toContain(PRIVACY_PAGE.adsGoogle[0].pt);
+    expect(privacy).toContain('href="https://adssettings.google.com"');
+    expect(privacy).toContain('href="https://policies.google.com/technologies/partner-sites"');
+    expect(privacy).not.toContain('data-consent-box="ads"');
     expect(full.read('ads.txt')).toBe('google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n');
+  });
+
+  it('sobre, contato e termos: links no rodapé de toda página, contato sempre disponível e aviso de marcas', () => {
+    for (const page of plain.res.pages) {
+      for (const l of SITE_LANGS) {
+        const html = plain.read(`${page.paths[l]}index.html`);
+        for (const k of ['about', 'contact', 'privacy', 'terms'] as const) expect(html, `${page.id} ${l} ${k}`).toContain(`>${UI[k][l]}</a>`);
+        expect(visibleText(html), `${page.id} ${l}`).toContain(UI.trademarks[l]);
+      }
+    }
+    // sem e-mail configurado, o contato aponta para as issues do repositório
+    const contact = plain.read('contact/index.html');
+    expect(contact).toContain(`href="${siteConfigFromEnv().repoUrl}/issues"`);
+    expect(contact).not.toContain('mailto:');
+    expect(plain.read('privacy/index.html')).toContain('href="../contact/"');
+    // com e-mail, ele aparece no contato e na privacidade
+    expect(full.read('en/contact/index.html')).toContain('href="mailto:privacidade@example.com"');
+    // sem nome configurado, o Sobre fala em desenvolvedor independente; com nome, mostra o nome
+    expect(visibleText(plain.read('about/index.html'))).toContain('um desenvolvedor independente');
+    const named = build(config({ owner: 'Fulana de Tal' }));
+    expect(visibleText(named.read('es/about/index.html'))).toContain('Fulana de Tal');
+    expect(named.read('guias/dji-mimo-dados-do-relogio/index.html')).toContain('"author":{"@type":"Person","name":"Fulana de Tal"');
+    expect(visibleText(plain.read('terms/index.html'))).toContain(TERMS_PAGE.sections[3].p.pt.replace(/"/g, '"'));
+  });
+
+  it('o índice de guias lista todos os guias, por seção, e os guias apontam para ele', () => {
+    for (const l of SITE_LANGS) {
+      const idx = plain.read(`${l === 'pt' ? 'guias' : l === 'en' ? 'en/guides' : 'es/guias'}/index.html`);
+      for (const g of GUIDES) expect(idx, `${g.id} ${l}`).toContain(`${g.slug[l]}/"`);
+      for (const grp of Object.values(GUIDES_PAGE.groups)) expect(visibleText(idx)).toContain(grp[l]);
+    }
+    expect(plain.read('guias/dados-fora-de-sincronia/index.html')).toContain('<a href="../../guias/">Guias</a>');
   });
 
   it('nome da plataforma de apoio pelo endereço', () => {
@@ -225,7 +266,7 @@ describe('site público', () => {
       }
       for (const [k, x] of Object.entries(o)) walk(x, `${path}.${k}`);
     };
-    walk({ HOME, COMPAT_PAGE, PRIVACY_PAGE, SUPPORT_PAGE, NOT_FOUND, UI, GUIDES }, 'site');
+    walk({ HOME, COMPAT_PAGE, PRIVACY_PAGE, SUPPORT_PAGE, NOT_FOUND, UI, GUIDES, GUIDES_PAGE, ABOUT_PAGE, CONTACT_PAGE, TERMS_PAGE }, 'site');
     expect(bad).toEqual([]);
   });
 

@@ -9,6 +9,7 @@ import { t, type Lang } from '../i18n';
 import { AppIcon } from '../ui/common';
 import { Insta360InfoShot } from '../ui/TimeHelp';
 import { COMPAT_PAGE, HOME, NOT_FOUND, PRIVACY_PAGE, SUPPORT_PAGE, UI, platformName } from './content';
+import { ABOUT_PAGE, CONTACT_PAGE, GUIDE_GROUP_ORDER, GUIDES_PAGE, TERMS_PAGE } from './content-pages';
 import { GUIDE_DIR, GUIDES, guideById } from './guides';
 import { HTML_LANG, OG_LOCALE, SITE_LANGS, type Block, type GuideDef, type GuideId, type PageDef, type SiteConfig, type Tri } from './types';
 
@@ -125,7 +126,7 @@ function Layout({ c, meta, children }: { c: Ctx; meta: Meta; children: ReactNode
               <AppIcon size={34} /><span className="word">PaceTake</span>
             </a>
             <nav className="head-nav" aria-label={h.L(UI.nav)}>
-              <a href={`${h.pageHref('home')}#guides`}>{h.L(UI.guides)}</a>
+              <a href={h.pageHref('guides')} aria-current={page.kind === 'guides' ? 'page' : undefined}>{h.L(UI.guides)}</a>
               <a href={h.pageHref('compatibility')} aria-current={page.kind === 'compatibility' ? 'page' : undefined}>{h.L(UI.compatibility)}</a>
             </nav>
             <LangSwitch c={c} />
@@ -142,13 +143,17 @@ function Layout({ c, meta, children }: { c: Ctx; meta: Meta; children: ReactNode
             </div>
             <nav aria-label={h.L(UI.footLinks)} className="foot-nav">
               <a href={h.appHref()}>{h.L(UI.cta)}</a>
-              <a href={`${h.pageHref('home')}#guides`}>{h.L(UI.guides)}</a>
+              <a href={h.pageHref('guides')}>{h.L(UI.guides)}</a>
               <a href={h.pageHref('compatibility')}>{h.L(UI.compatibility)}</a>
+              <a href={h.pageHref('about')}>{h.L(UI.about)}</a>
+              <a href={h.pageHref('contact')}>{h.L(UI.contact)}</a>
               <a href={h.pageHref('privacy')}>{h.L(UI.privacy)}</a>
+              <a href={h.pageHref('terms')}>{h.L(UI.terms)}</a>
               {cfg.supportUrl && <a href={h.pageHref('support')}>{h.L(UI.support)}</a>}
             </nav>
             <LangSwitch c={c} />
           </div>
+          <div className="wrap"><p className="small muted foot-legal">{h.L(UI.trademarks)}</p></div>
         </footer>
       </body>
     </html>
@@ -261,6 +266,7 @@ export function HomePage({ c }: { c: Ctx }) {
       <section className="wrap section" id="guides" aria-labelledby="guides-h">
         <h2 id="guides-h">{h.L(HOME.guidesH)}</h2>
         <GuideList c={c} ids={GUIDES.map((g) => g.id)} />
+        <p className="small"><a href={h.pageHref('guides')}>{h.L(UI.seeAllGuides)}</a></p>
       </section>
 
       <section className="wrap section final-cta" aria-labelledby="final-h">
@@ -316,6 +322,16 @@ function BlockView({ c, b }: { c: Ctx; b: Block }) {
       </figure>
     );
   }
+  if ('table' in b) {
+    return (
+      <div className="table-wrap">
+        <table className="small">
+          <thead><tr>{b.table.head.map((x, i) => <th key={i} scope="col">{md(x)}</th>)}</tr></thead>
+          <tbody>{b.table.rows.map((r, i) => <tr key={i}>{r.map((x, j) => (j === 0 ? <th key={j} scope="row">{md(x)}</th> : <td key={j}>{md(x)}</td>))}</tr>)}</tbody>
+        </table>
+      </div>
+    );
+  }
   return <p className="callout">{md(b.callout)}</p>;
 }
 
@@ -344,12 +360,14 @@ export function GuidePage({ c, g }: { c: Ctx; g: GuideDef }) {
   const jsonLd = {
     '@context': 'https://schema.org', '@type': 'Article', headline: h.L(g.h1), description: h.L(g.description), inLanguage: HTML_LANG[c.lang],
     dateModified: c.cfg.updated, mainEntityOfPage: h.abs(h.self), publisher: { '@type': 'Organization', name: 'PaceTake', url: h.abs(sitePath(c.lang, 'home')) },
+    author: c.cfg.owner ? { '@type': 'Person', name: c.cfg.owner, url: h.abs(sitePath(c.lang, 'about')) } : { '@type': 'Organization', name: 'PaceTake', url: h.abs(sitePath(c.lang, 'about')) },
   };
   return (
     <Layout c={c} meta={{ title: `${h.L(g.title)} · PaceTake`, description: h.L(g.description), jsonLd, ogType: 'article' }}>
       <article className="wrap narrow article">
-        <nav className="crumbs small" aria-label={h.L(UI.crumbs)}><a href={h.pageHref('home')}>PaceTake</a> › <a href={`${h.pageHref('home')}#guides`}>{h.L(UI.guides)}</a></nav>
+        <nav className="crumbs small" aria-label={h.L(UI.crumbs)}><a href={h.pageHref('home')}>PaceTake</a> › <a href={h.pageHref('guides')}>{h.L(UI.guides)}</a></nav>
         <h1>{h.L(g.h1)}</h1>
+        <p className="small muted byline"><a href={h.pageHref('about')}>{h.L(UI.byline, { owner: c.cfg.owner || h.L(UI.ownerFallback) })}</a> · {h.L(UI.updated, { date: h.date(c.cfg.updated) })}</p>
         <p className="lead">{h.L(g.lead)}</p>
         <Cta c={c} />
         {g.body.map((b, i) => <BlockView key={i} c={c} b={b} />)}
@@ -493,20 +511,144 @@ export function PrivacyPage({ c }: { c: Ctx }) {
         <p>{h.L(stats ? P.feedbackOn : P.feedbackOff)}</p>
 
         <h2 id="ads">{h.L(P.adsH)}</h2>
-        {!adsOn(c.cfg) ? <p>{h.L(P.adsOff)}</p> : (
+        {!c.cfg.ads.client ? <p>{h.L(P.adsOff)}</p> : (
           <>
-            <p>{h.L(P.adsOn)}</p>
-            <div className="card soft consent-box" data-consent-box="ads">
-              <p>{h.L(P.adsState)} <strong data-ads-state>{h.L(P.stateAsk)}</strong></p>
-              <div className="row"><button type="button" className="btn small" data-ads="granted">{h.L(P.allow)}</button><button type="button" className="btn small ghost" data-ads="denied">{h.L(P.revoke)}</button></div>
-            </div>
+            <p>{md(P.adsIntro)}</p>
+            <ul>{P.adsGoogle.map((x, i) => <li key={i}>{md(x)}</li>)}</ul>
+            {adsOn(c.cfg) && (
+              <div className="card soft consent-box" data-consent-box="ads">
+                <p>{h.L(P.adsState)} <strong data-ads-state>{h.L(P.stateAsk)}</strong></p>
+                <p className="small muted">{h.L(P.adsChoice)}</p>
+                <div className="row"><button type="button" className="btn small" data-ads="granted">{h.L(P.allow)}</button><button type="button" className="btn small ghost" data-ads="denied">{h.L(P.revoke)}</button></div>
+              </div>
+            )}
           </>
         )}
+
+        <h2 id="cookies">{h.L(P.cookiesH)}</h2>
+        {P.cookiesP.map((x, i) => <p key={i}>{h.L(x)}</p>)}
 
         {c.cfg.supportUrl && <><h2>{h.L(P.supportH)}</h2><p>{h.L(P.supportP)}</p></>}
         <h2>{h.L(P.hostH)}</h2>
         <p>{h.L(P.hostP)}</p>
-        {contact && <><h2>{h.L(P.contactH)}</h2><p>{h.L(P.contactP, { contact: '' })}{contactNode}</p></>}
+        <h2>{h.L(P.linksH)}</h2>
+        <p>{h.L(P.linksP)}</p>
+        <h2>{h.L(P.rightsH)}</h2>
+        <p>{md(P.rightsP)}</p>
+        <h2>{h.L(P.changesH)}</h2>
+        <p>{h.L(P.changesP)}</p>
+        <h2>{h.L(P.contactH)}</h2>
+        {contact ? <p>{h.L(P.contactP, { contact: '' })}{contactNode}</p> : <p>{md(P.contactPage)}</p>}
+        <p className="small muted">{h.L(UI.updated, { date: h.date(c.cfg.updated) })}</p>
+      </div>
+    </Layout>
+  );
+}
+
+// --- Índice de guias ----------------------------------------------------------------------------------
+export function GuidesIndexPage({ c }: { c: Ctx }) {
+  const h = helpers(c);
+  const P = GUIDES_PAGE;
+  const jsonLd = {
+    '@context': 'https://schema.org', '@type': 'CollectionPage', name: h.L(P.h1), description: h.L(P.description), inLanguage: HTML_LANG[c.lang], url: h.abs(h.self),
+    hasPart: GUIDES.map((g) => ({ '@type': 'Article', headline: h.L(g.h1), url: h.abs(guidePath(g.id, c.lang)) })),
+  };
+  return (
+    <Layout c={c} meta={{ title: h.L(P.title), description: h.L(P.description), jsonLd }}>
+      <div className="wrap article">
+        <nav className="crumbs small" aria-label={h.L(UI.crumbs)}><a href={h.pageHref('home')}>PaceTake</a> › {h.L(UI.guides)}</nav>
+        <h1>{h.L(P.h1)}</h1>
+        <p className="lead">{h.L(P.lead)}</p>
+        {GUIDE_GROUP_ORDER.map((grp) => {
+          const ids = GUIDES.filter((g) => g.group === grp).map((g) => g.id);
+          if (!ids.length) return null;
+          return (
+            <section key={grp} aria-labelledby={`g-${grp}`} className="guide-group">
+              <h2 id={`g-${grp}`}>{h.L(P.groups[grp])}</h2>
+              <GuideList c={c} ids={ids} />
+            </section>
+          );
+        })}
+        <Cta c={c} final />
+      </div>
+    </Layout>
+  );
+}
+
+// --- Sobre --------------------------------------------------------------------------------------------
+export function AboutPage({ c }: { c: Ctx }) {
+  const h = helpers(c);
+  const P = ABOUT_PAGE;
+  const md = (x: Tri, vars?: Record<string, string | number>) => <Md text={h.L(x, vars)} href={h.href} />;
+  const jsonLd = {
+    '@context': 'https://schema.org', '@type': 'AboutPage', name: h.L(P.title), description: h.L(P.description), inLanguage: HTML_LANG[c.lang], url: h.abs(h.self),
+    about: { '@type': 'WebApplication', name: 'PaceTake', url: h.abs(sitePath(c.lang, 'home')) },
+    ...(c.cfg.owner ? { author: { '@type': 'Person', name: c.cfg.owner } } : {}),
+  };
+  return (
+    <Layout c={c} meta={{ title: h.L(P.title), description: h.L(P.description), jsonLd }}>
+      <div className="wrap narrow article">
+        <h1>{h.L(P.h1)}</h1>
+        <p className="lead">{h.L(P.lead)}</p>
+        <h2>{h.L(P.whoH)}</h2>
+        <p>{c.cfg.owner ? md(P.whoNamed, { owner: c.cfg.owner, repo: c.cfg.repoUrl }) : md(P.whoAnon, { repo: c.cfg.repoUrl })}</p>
+        <h2>{h.L(P.whyH)}</h2>
+        {P.why.map((x, i) => <p key={i}>{md(x)}</p>)}
+        <h2>{h.L(P.principlesH)}</h2>
+        <ul>{P.principles.map((x, i) => <li key={i}>{md(x)}</li>)}</ul>
+        <h2>{h.L(P.fundingH)}</h2>
+        <p>{h.L(P.funding)}</p>
+        <h2>{h.L(P.independenceH)}</h2>
+        <p>{h.L(P.independence)}</p>
+        <h2>{h.L(P.talkH)}</h2>
+        <p>{md(P.talk)}</p>
+        <Cta c={c} final />
+      </div>
+    </Layout>
+  );
+}
+
+// --- Contato ------------------------------------------------------------------------------------------
+export function ContactPage({ c }: { c: Ctx }) {
+  const h = helpers(c);
+  const P = CONTACT_PAGE;
+  const md = (x: Tri, vars?: Record<string, string | number>) => <Md text={h.L(x, vars)} href={h.href} />;
+  const contact = c.cfg.contact;
+  const email = contact.includes('@');
+  const issues = `${c.cfg.repoUrl}/issues`;
+  const jsonLd = { '@context': 'https://schema.org', '@type': 'ContactPage', name: h.L(P.title), description: h.L(P.description), inLanguage: HTML_LANG[c.lang], url: h.abs(h.self) };
+  return (
+    <Layout c={c} meta={{ title: h.L(P.title), description: h.L(P.description), jsonLd }}>
+      <div className="wrap narrow article">
+        <h1>{h.L(P.h1)}</h1>
+        <p className="lead">{h.L(P.lead)}</p>
+        {contact && (
+          <>
+            <h2>{h.L(P.emailH)}</h2>
+            <p>{h.L(P.email)} {email ? <a href={`mailto:${contact}`}>{contact}</a> : <a href={contact}>{contact}</a>}.</p>
+          </>
+        )}
+        <h2>{h.L(P.issuesH)}</h2>
+        <p>{md(P.issues, { issues })}</p>
+        <h2>{h.L(P.includeH)}</h2>
+        <ul>{P.include.map((x, i) => <li key={i}>{h.L(x)}</li>)}</ul>
+        <p className="callout">{h.L(P.privacyNote)}</p>
+      </div>
+    </Layout>
+  );
+}
+
+// --- Termos -------------------------------------------------------------------------------------------
+export function TermsPage({ c }: { c: Ctx }) {
+  const h = helpers(c);
+  const P = TERMS_PAGE;
+  const md = (x: Tri) => <Md text={h.L(x, { repo: c.cfg.repoUrl })} href={h.href} />;
+  return (
+    <Layout c={c} meta={{ title: h.L(P.title), description: h.L(P.description) }}>
+      <div className="wrap narrow article">
+        <h1>{h.L(P.h1)}</h1>
+        <p className="lead">{h.L(P.lead)}</p>
+        {P.sections.map((x, i) => <section key={i}><h2>{h.L(x.h)}</h2><p>{md(x.p)}</p></section>)}
         <p className="small muted">{h.L(UI.updated, { date: h.date(c.cfg.updated) })}</p>
       </div>
     </Layout>

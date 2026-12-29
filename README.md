@@ -7,7 +7,7 @@ horário aplicado, para uso no **DJI Mimo**, no **Insta360 App** ou no **Insta36
 acontece no navegador: nenhum arquivo, rota ou horário é enviado.
 
 No ar em **[getpacetake.com](https://getpacetake.com/)**: o site público (início, guias, compatibilidade,
-privacidade) fica na raiz e a ferramenta, em [`/app/`](https://getpacetake.com/app/).
+privacidade, sobre, contato e termos) fica na raiz e a ferramenta, em [`/app/`](https://getpacetake.com/app/).
 
 Disponível em **português**, **inglês** e **espanhol**. O idioma segue o do navegador (português, inglês ou
 espanhol; qualquer outro abre em inglês) e pode ser trocado no topo da página. A escolha fica salva no navegador.

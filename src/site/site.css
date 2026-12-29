@@ -155,7 +155,7 @@ tbody tr:last-child > * { border-bottom: 0; }
 .site-foot { margin-top: 64px; border-top: 1px solid var(--border); background: var(--surface); padding: 32px 0; }
 .foot-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 24px; align-items: start; font-size: 15px; }
 .foot-brand { display: grid; gap: 8px; }
-.foot-nav { display: grid; gap: 2px; }
+.foot-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; row-gap: 2px; }
 .foot-nav a { color: var(--text); padding: 8px 0; }
 .site-foot .lang-switch { margin-left: 0; }
 
@@ -179,3 +179,10 @@ tbody tr:last-child > * { border-bottom: 0; }
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
 }
+
+/* rodapé: aviso de marcas; guias: autoria e seções do índice */
+.foot-legal { margin: 20px 0 0; max-width: 72ch; }
+.byline { margin-top: -4px; }
+.byline a { color: var(--text-2); }
+.guide-group { margin-top: 32px; }
+.guide-group h2 { margin-bottom: 12px; }

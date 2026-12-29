@@ -16,10 +16,14 @@ export const APP_PATH = 'app/';
 export const APP_URL = `${SITE_URL}/${APP_PATH}`;
 
 /** Páginas públicas que o app cita. O português fica na raiz; inglês e espanhol, em /en/ e /es/. */
-export type SitePageId = 'home' | 'compatibility' | 'privacy' | 'support';
+export type SitePageId = 'home' | 'guides' | 'compatibility' | 'privacy' | 'support' | 'about' | 'contact' | 'terms';
 export const LANG_PREFIX: Record<Lang, string> = { pt: '', en: 'en/', es: 'es/' };
-export const PAGE_SLUG: Record<SitePageId, string> = { home: '', compatibility: 'compatibility/', privacy: 'privacy/', support: 'support/' };
-export const sitePath = (lang: Lang, page: SitePageId) => `${LANG_PREFIX[lang]}${PAGE_SLUG[page]}`;
+export const PAGE_SLUG: Record<Exclude<SitePageId, 'guides'>, string> = {
+  home: '', compatibility: 'compatibility/', privacy: 'privacy/', support: 'support/', about: 'about/', contact: 'contact/', terms: 'terms/',
+};
+/** Índice dos guias: o mesmo diretório dos guias de cada idioma (pt /guias/, en /en/guides/, es /es/guias/). */
+export const GUIDES_SLUG: Record<Lang, string> = { pt: 'guias/', en: 'guides/', es: 'guias/' };
+export const sitePath = (lang: Lang, page: SitePageId) => `${LANG_PREFIX[lang]}${page === 'guides' ? GUIDES_SLUG[lang] : PAGE_SLUG[page]}`;
 export const sitePageUrl = (lang: Lang, page: SitePageId, base = SITE_URL) => `${base}/${sitePath(lang, page)}`;
 /**
  * Base dos links da ferramenta para o site. Relativa quando ela roda em /app/ do próprio site: vale em http e em
@@ -32,8 +36,14 @@ export function siteBase(loc: { protocol: string; pathname: string } | undefined
 /** Link externo de apoio (Ko-fi, GitHub Sponsors, Apoia.se…). Vazio: o apoio não aparece em lugar nenhum (RF-15). */
 export const SUPPORT_URL = safeUrl(clean(env.VITE_SUPPORT_URL));
 
-/** Contato para assuntos de privacidade (e-mail ou página). Vazio: a política não mostra contato. */
+/** Contato público (e-mail ou página), na página de contato e na política de privacidade. Vazio: só o canal do GitHub. */
 export const CONTACT = clean(env.VITE_CONTACT);
+
+/** Código-fonte público do PaceTake: canal de contato sempre disponível (issues) e transparência na página Sobre. */
+export const REPO_URL = safeUrl(clean(env.VITE_REPO_URL)) || 'https://github.com/NicolasCavalcanti/pacetake';
+
+/** Nome de quem mantém o site, mostrado em Sobre e nos guias. Vazio: o texto fala em "desenvolvedor independente". */
+export const OWNER_NAME = clean(env.VITE_OWNER_NAME);
 
 /** Estatísticas agregadas opcionais (Umami). Sem ID do site, nada é carregado nem enviado (RF-13). */
 export const ANALYTICS = {
